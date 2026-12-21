@@ -4,6 +4,7 @@ services:
     restart: unless-stopped
     volumes:
       - ./unbound/unbound.conf:/opt/unbound/etc/unbound/unbound.conf:ro
+      - ./unbound/zones:/opt/unbound/etc/unbound/zones:ro
     networks:
       - dns_internal
     healthcheck:
@@ -34,36 +35,84 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
-      - dns_internal
-      - web_internal
+      - db_internal
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+
+  db-migrate:
+    image: postgres:17-alpine
+    entrypoint: ["/bin/sh", "/migrations/migrate.sh"]
+    environment:
+      DB_HOST: database
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-dnsfilter}
+      DB_USER: ${DB_USER:-dnsfilter}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      DB_PROXY_PASSWORD: ${DB_PROXY_PASSWORD:?Set DB_PROXY_PASSWORD in .env}
+      DB_BACKEND_PASSWORD: ${DB_BACKEND_PASSWORD:?Set DB_BACKEND_PASSWORD in .env}
+    volumes:
+      - ./database/migrations:/migrations:ro
+    networks:
+      - db_internal
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
 
   dns-proxy:
     build: ./dns-proxy
     restart: unless-stopped
     ports:
-      - "53:5354/udp"
-      - "53:5354/tcp"
+      - "${DNS_BIND_ADDRESS:-127.0.0.1}:53:5354/udp"
+      - "${DNS_BIND_ADDRESS:-127.0.0.1}:53:5354/tcp"
     environment:
       UPSTREAM_HOST: unbound
       UPSTREAM_PORT: "5353"
       DB_HOST: database
       DB_PORT: "5432"
       DB_NAME: ${DB_NAME:-dnsfilter}
-      DB_USER: ${DB_USER:-dnsfilter}
-      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      DB_USER: dns_proxy
+      DB_PASSWORD: ${DB_PROXY_PASSWORD:?Set DB_PROXY_PASSWORD in .env}
     depends_on:
       unbound:
         condition: service_healthy
-      database:
-        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
     networks:
       - dns_internal
+      - db_internal
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    user: "1000:1000"
+
+  list-importer:
+    build: ./dns-proxy
+    profiles:
+      - tools
+    entrypoint: ["python", "-u", "import_lists.py"]
+    environment:
+      DB_HOST: database
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-dnsfilter}
+      DB_USER: dns_backend
+      DB_PASSWORD: ${DB_BACKEND_PASSWORD:?Set DB_BACKEND_PASSWORD in .env}
+    volumes:
+      - ./data/lists:/app/lists:ro
+    networks:
+      - db_internal
+    depends_on:
+      db-migrate:
+        condition: service_completed_successfully
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -73,6 +122,9 @@ services:
 networks:
   dns_internal:
     driver: bridge
+  db_internal:
+    driver: bridge
+    internal: true
   web_internal:
     driver: bridge
 

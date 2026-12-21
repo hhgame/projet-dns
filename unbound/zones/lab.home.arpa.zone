@@ -1,0 +1,17 @@
+$ORIGIN lab.home.arpa.
+$TTL 3600
+
+@   IN  SOA ns1.lab.home.arpa. hostmaster.lab.home.arpa. (
+        2026122101 ; Serial
+        3600       ; Refresh
+        900        ; Retry
+        604800     ; Expire
+        300        ; Negative cache TTL
+)
+
+@       IN  NS      ns1.lab.home.arpa.
+@       IN  A       192.0.2.10
+ns1     IN  A       192.0.2.53
+www     IN  CNAME   lab.home.arpa.
+mail    IN  A       192.0.2.25
+@       IN  MX  10  mail.lab.home.arpa.

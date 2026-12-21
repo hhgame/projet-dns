@@ -1,0 +1,3 @@
+# Example domains allowed for the Mineurs group.
+example.org
+lab.home.arpa
