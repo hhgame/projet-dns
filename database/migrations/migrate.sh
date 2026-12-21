@@ -58,9 +58,24 @@ psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" 
 for migration in /migrations/[0-9][0-9][0-9]_*.sql; do
     [ -f "$migration" ] || continue
     version=$(basename "$migration" .sql)
-    applied=$(psql -v ON_ERROR_STOP=1 -v migration_name="$version" \
+
+    case "$version" in
+        [0-9][0-9][0-9]_*) ;;
+        *)
+            printf 'Invalid migration filename: %s\n' "$version" >&2
+            exit 1
+            ;;
+    esac
+    case "$version" in
+        *[!A-Za-z0-9_]*)
+            printf 'Invalid migration filename: %s\n' "$version" >&2
+            exit 1
+            ;;
+    esac
+
+    applied=$(psql -v ON_ERROR_STOP=1 \
         -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" \
-        -Atc "SELECT 1 FROM public.schema_migrations WHERE version = :'migration_name'")
+        -Atc "SELECT 1 FROM public.schema_migrations WHERE version = '$version'")
 
     if [ "$applied" = "1" ]; then
         printf 'Migration already applied: %s\n' "$version"
