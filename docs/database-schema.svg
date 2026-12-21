@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1260" viewBox="0 0 1800 1260" role="img" aria-labelledby="title description">
+  <title id="title">Schema relationnel PostgreSQL du filtre DNS</title>
+  <desc id="description">Tables des groupes, clients, listes, domaines, exceptions, journaux DNS et imports avec leurs relations.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L10,5 L0,10 z" fill="#52708f"/>
+    </marker>
+    <style>
+      .bg { fill: #f4f7fb; }
+      .title { font: 700 30px Arial, Helvetica, sans-serif; fill: #162b45; }
+      .subtitle { font: 16px Arial, Helvetica, sans-serif; fill: #52657b; }
+      .card { fill: #ffffff; stroke: #b8c7d8; stroke-width: 2; rx: 12; }
+      .head { fill: #e7eff8; }
+      .head-green { fill: #e6f4ef; }
+      .head-blue { fill: #e7eff8; }
+      .head-amber { fill: #fff2d9; }
+      .table-name { font: 700 19px Arial, Helvetica, sans-serif; fill: #173a5e; }
+      .field { font: 15px "Courier New", monospace; fill: #27394d; }
+      .note { font: 14px Arial, Helvetica, sans-serif; fill: #52657b; }
+      .edge { fill: none; stroke: #52708f; stroke-width: 2.2; marker-end: url(#arrow); }
+      .edge-label { font: 13px Arial, Helvetica, sans-serif; fill: #344e68; paint-order: stroke; stroke: #f4f7fb; stroke-width: 5px; }
+    </style>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1800" height="1260"/>
+  <text class="title" x="60" y="55">Schema relationnel PostgreSQL - DNS filter</text>
+  <text class="subtitle" x="60" y="83">Les traits representent les cles etrangeres; les champs d'historique sont des instantanes.</text>
+
+  <path class="edge" d="M500 210 H650"/>
+  <text class="edge-label" x="548" y="198">1:N</text>
+
+  <path class="edge" d="M300 335 V375 H850 V430"/>
+  <text class="edge-label" x="315" y="366">1:N</text>
+
+  <path class="edge" d="M1220 230 H1140 V390 H850 V430"/>
+  <text class="edge-label" x="1060" y="382">N:M</text>
+
+  <path class="edge" d="M1480 340 V430"/>
+  <text class="edge-label" x="1490" y="416">1:N</text>
+
+  <path class="edge" d="M1740 250 H1770 V810 H1740"/>
+  <text class="edge-label" x="1580" y="705">1:N; NULL = global</text>
+
+  <path class="edge" d="M430 335 V650 H570 V760"/>
+  <text class="edge-label" x="440" y="630">group_id</text>
+
+  <path class="edge" d="M1220 285 H1150 V860 H1090"/>
+  <text class="edge-label" x="1095" y="720">matched_list_id</text>
+
+  <path class="edge" d="M1740 310 H1770 V1115 H1740"/>
+  <text class="edge-label" x="1688" y="990">1:N</text>
+
+  <g>
+    <rect class="card" x="60" y="110" width="440" height="225"/>
+    <path class="head head-green" d="M72 110 H488 Q500 110 500 122 V154 H60 V122 Q60 110 72 110 Z"/>
+    <text class="table-name" x="82" y="140">dns_groups</text>
+    <text class="field" x="82" y="181">id                PK</text>
+    <text class="field" x="82" y="207">name              UNIQUE</text>
+    <text class="field" x="82" y="233">mode              blacklist | whitelist</text>
+    <text class="field" x="82" y="259">is_default        BOOLEAN (un seul TRUE)</text>
+    <text class="field" x="82" y="285">created_at, updated_at</text>
+  </g>
+
+  <g>
+    <rect class="card" x="650" y="110" width="400" height="190"/>
+    <path class="head head-green" d="M662 110 H1038 Q1050 110 1050 122 V154 H650 V122 Q650 110 662 110 Z"/>
+    <text class="table-name" x="672" y="140">clients</text>
+    <text class="field" x="672" y="181">id                PK</text>
+    <text class="field" x="672" y="207">ip_address        INET UNIQUE</text>
+    <text class="field" x="672" y="233">name              TEXT</text>
+    <text class="field" x="672" y="259">group_id          FK -&gt; dns_groups.id</text>
+    <text class="field" x="672" y="285">created_at, updated_at</text>
+  </g>
+
+  <g>
+    <rect class="card" x="1220" y="110" width="520" height="230"/>
+    <path class="head head-blue" d="M1232 110 H1728 Q1740 110 1740 122 V154 H1220 V122 Q1220 110 1232 110 Z"/>
+    <text class="table-name" x="1242" y="140">lists</text>
+    <text class="field" x="1242" y="181">id                PK</text>
+    <text class="field" x="1242" y="207">name              UNIQUE</text>
+    <text class="field" x="1242" y="233">list_type         blacklist | whitelist</text>
+    <text class="field" x="1242" y="259">source_type       local | remote</text>
+    <text class="field" x="1242" y="285">source_url, enabled</text>
+    <text class="field" x="1242" y="311">created_at, updated_at</text>
+  </g>
+
+  <g>
+    <rect class="card" x="650" y="430" width="400" height="160"/>
+    <path class="head head-amber" d="M662 430 H1038 Q1050 430 1050 442 V474 H650 V442 Q650 430 662 430 Z"/>
+    <text class="table-name" x="672" y="460">group_lists</text>
+    <text class="field" x="672" y="501">group_id          PK, FK -&gt; dns_groups</text>
+    <text class="field" x="672" y="527">list_id           PK, FK -&gt; lists</text>
+    <text class="note" x="672" y="560">Table de liaison plusieurs-a-plusieurs</text>
+  </g>
+
+  <g>
+    <rect class="card" x="1220" y="430" width="520" height="180"/>
+    <path class="head head-blue" d="M1232 430 H1728 Q1740 430 1740 442 V474 H1220 V442 Q1220 430 1232 430 Z"/>
+    <text class="table-name" x="1242" y="460">domains</text>
+    <text class="field" x="1242" y="501">id                PK</text>
+    <text class="field" x="1242" y="527">list_id           FK -&gt; lists.id</text>
+    <text class="field" x="1242" y="553">domain            nom normalise</text>
+    <text class="field" x="1242" y="579">UNIQUE (list_id, domain)</text>
+  </g>
+
+  <g>
+    <rect class="card" x="1220" y="730" width="520" height="160"/>
+    <path class="head head-amber" d="M1232 730 H1728 Q1740 730 1740 742 V774 H1220 V742 Q1220 730 1232 730 Z"/>
+    <text class="table-name" x="1242" y="760">exceptions</text>
+    <text class="field" x="1242" y="801">id                PK</text>
+    <text class="field" x="1242" y="827">list_id           FK -&gt; lists.id, nullable</text>
+    <text class="field" x="1242" y="853">domain            nom exempte</text>
+    <text class="note" x="1242" y="878">list_id NULL = exception globale</text>
+  </g>
+
+  <g>
+    <rect class="card" x="570" y="760" width="520" height="300"/>
+    <path class="head head-green" d="M582 760 H1078 Q1090 760 1090 772 V804 H570 V772 Q570 760 582 760 Z"/>
+    <text class="table-name" x="592" y="790">query_logs</text>
+    <text class="field" x="592" y="831">id, timestamp</text>
+    <text class="field" x="592" y="857">client_ip INET, domain, qtype, action</text>
+    <text class="field" x="592" y="883">reason, group_name (instantane)</text>
+    <text class="field" x="592" y="909">group_id          FK nullable</text>
+    <text class="field" x="592" y="935">matched_list_id   FK nullable</text>
+    <text class="field" x="592" y="961">matched_list_name (instantane)</text>
+    <text class="note" x="592" y="1005">client_ip est journalisee, pas une FK vers clients</text>
+    <text class="note" x="592" y="1030">action = ALLOWED ou BLOCKED</text>
+  </g>
+
+  <g>
+    <rect class="card" x="1220" y="1030" width="520" height="170"/>
+    <path class="head head-blue" d="M1232 1030 H1728 Q1740 1030 1740 1042 V1074 H1220 V1042 Q1220 1030 1232 1030 Z"/>
+    <text class="table-name" x="1242" y="1060">list_imports</text>
+    <text class="field" x="1242" y="1101">id                PK</text>
+    <text class="field" x="1242" y="1127">list_id           FK nullable</text>
+    <text class="field" x="1242" y="1153">source_name, imported_domains</text>
+    <text class="field" x="1242" y="1179">imported_at, performed_by</text>
+  </g>
+
+  <text class="note" x="60" y="1225">PK = cle primaire; FK = cle etrangere. Le schema complet et les contraintes sont definis dans la migration SQL.</text>
+</svg>

@@ -1,5 +1,7 @@
 # Projet DNS Cyber
 
+Le guide d'integration pour les equipes backend/frontend et le schema de la base sont dans [docs/dns-proxy-guide.md](docs/dns-proxy-guide.md).
+
 ## Demarrage
 
 1. Copier `.env.example` vers `.env`.
