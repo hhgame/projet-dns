@@ -1,7 +1,6 @@
 services:
   unbound:
     image: mvance/unbound:latest
-    container_name: dns-unbound
     restart: unless-stopped
     volumes:
       - ./unbound/unbound.conf:/opt/unbound/etc/unbound/unbound.conf:ro
@@ -25,8 +24,57 @@ services:
       - SYS_CHROOT
       - DAC_OVERRIDE
 
+  database:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-dnsfilter}
+      POSTGRES_USER: ${DB_USER:-dnsfilter}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - dns_internal
+      - web_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  dns-proxy:
+    build: ./dns-proxy
+    restart: unless-stopped
+    ports:
+      - "53:5354/udp"
+      - "53:5354/tcp"
+    environment:
+      UPSTREAM_HOST: unbound
+      UPSTREAM_PORT: "5353"
+      DB_HOST: database
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-dnsfilter}
+      DB_USER: ${DB_USER:-dnsfilter}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    depends_on:
+      unbound:
+        condition: service_healthy
+      database:
+        condition: service_healthy
+    networks:
+      - dns_internal
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    user: "1000:1000"
+
 networks:
   dns_internal:
     driver: bridge
   web_internal:
     driver: bridge
+
+volumes:
+  postgres_data:
