@@ -1,1 +1,191 @@
-/* You can add global styles to this file, and also import other style files */
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('/fonts/instrument-sans-latin.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --forest: #143d32;
+  --green: #237a57;
+  --sage: #76a895;
+  --pale: #e4efe9;
+  --canvas: #f6f8f7;
+  --surface: #fff;
+  --ink: #1a2e27;
+  --muted: #50645c;
+  --line: #d9e3dd;
+  --heading: var(--forest);
+  --accent: var(--green);
+  --header: var(--forest);
+  --section: var(--pale);
+  --shadow: 0 2px 3px rgb(20 61 50 / 3%), 0 6px 16px rgb(20 61 50 / 3%);
+  --shadow-raised: 0 3px 6px rgb(20 61 50 / 4%), 0 10px 24px rgb(20 61 50 / 7%);
+  --radius: 0.9375rem;
+  --gutter: clamp(1rem, 4vw, 3rem);
+  --max-width: 68rem;
+  font-family: 'Instrument Sans', 'Segoe UI', system-ui, sans-serif;
+  line-height: 1.55;
+}
+
+.dark {
+  color-scheme: dark;
+  --canvas: #101916;
+  --surface: #19251f;
+  --ink: #edf4f0;
+  --muted: #c1d1c9;
+  --line: #374c42;
+  --heading: var(--pale);
+  --accent: #94d3b6;
+  --header: #0e3027;
+  --section: #21382f;
+  --shadow: 0 1px 3px rgb(0 0 0 / 15%);
+  --shadow-raised: 0 6px 16px rgb(0 0 0 / 20%);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+body {
+  color: var(--ink);
+  background: var(--canvas);
+  font-size: 0.9375rem;
+}
+
+h1,
+h2,
+h3 {
+  color: var(--heading);
+  font-weight: 640;
+  line-height: 1.3;
+}
+
+h1 {
+  font-size: clamp(1.5rem, 2.5vw, 1.875rem);
+  letter-spacing: -0.03em;
+}
+
+h2 {
+  font-size: 1.125rem;
+  letter-spacing: -0.015em;
+}
+
+h3 {
+  font-size: 0.9375rem;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+main:focus {
+  outline: none;
+}
+
+.container {
+  width: min(var(--max-width), 100% - 2 * var(--gutter));
+  margin-inline: auto;
+}
+
+.surface {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  color: white;
+  font-size: 1.3125rem;
+  font-weight: 690;
+  letter-spacing: -0.03em;
+  word-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.brand::before {
+  content: '';
+  width: 2rem;
+  height: 1.875rem;
+  background: currentColor;
+  mask: url('/vigie.svg') center / contain no-repeat;
+}
+
+.action,
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  gap: 0.5rem;
+}
+
+.action {
+  color: var(--accent);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.action:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.icon-button {
+  width: 2.75rem;
+  border-radius: 0.6875rem;
+  font-size: 1.125rem;
+  outline-offset: -2px;
+}
+
+.icon-button:hover {
+  background: var(--section);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button,
+  nav a {
+    transition:
+      color 150ms ease,
+      background-color 150ms ease;
+  }
+}
+
+@media (forced-colors: active) {
+  .brand::before {
+    background: LinkText;
+    forced-color-adjust: none;
+  }
+}

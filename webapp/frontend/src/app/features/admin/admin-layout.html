@@ -1,0 +1,13 @@
+<aside>
+  <div class="brand">Vigie DNS</div>
+  <nav aria-label="Administration">
+    @for (section of sections; track section.path) {
+      <a [routerLink]="section.path" routerLinkActive="current" ariaCurrentWhenActive="page">
+        <app-icon [name]="section.icon" />{{ section.title }}
+      </a>
+    }
+  </nav>
+</aside>
+<main id="contenu" tabindex="-1">
+  <router-outlet />
+</main>

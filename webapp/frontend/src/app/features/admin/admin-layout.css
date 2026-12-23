@@ -1,0 +1,73 @@
+:host {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr);
+  min-height: 100dvh;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+aside {
+  background: var(--header);
+  color: var(--pale);
+}
+
+.brand {
+  display: flex;
+  min-height: 3.5rem;
+  padding-inline: 1.125rem;
+  border-bottom: 1px solid rgb(228 239 233 / 18%);
+}
+
+nav {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.75rem 0.5rem;
+}
+
+a {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding-inline: 0.75rem;
+  min-height: 2.75rem;
+  font-size: 0.875rem;
+  border-inline-start: 3px solid transparent;
+  border-radius: 0.25rem;
+}
+
+a:hover {
+  background: rgb(228 239 233 / 9%);
+}
+
+a.current {
+  background: rgb(118 168 149 / 18%);
+  color: white;
+  border-inline-start-color: var(--sage);
+  font-weight: 600;
+}
+
+a:focus-visible {
+  outline-color: white;
+  outline-offset: -2px;
+}
+
+app-icon {
+  font-size: 1.125rem;
+}
+
+main {
+  padding: clamp(1rem, 3vw, 2rem);
+}
+
+@media (max-width: 46rem) {
+  :host {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  nav {
+    grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  }
+  a {
+    padding-inline: 0.5rem;
+  }
+}

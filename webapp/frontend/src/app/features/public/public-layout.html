@@ -1,0 +1,57 @@
+<header>
+  <div class="container header-row">
+    <a class="brand" routerLink="/" aria-label="Vigie DNS, accueil">Vigie DNS</a>
+    <nav aria-label="Navigation principale">
+      @for (link of links; track link.path) {
+        <a
+          [routerLink]="link.path"
+          routerLinkActive="current"
+          [routerLinkActiveOptions]="activeMatch"
+          ariaCurrentWhenActive="page"
+        >
+          <app-icon [name]="link.icon" />{{ link.label }}
+        </a>
+      }
+    </nav>
+    <div class="tools">
+      <button
+        type="button"
+        class="about"
+        aria-haspopup="dialog"
+        aria-label="À propos du portail"
+        (click)="about.showModal()"
+      >
+        <app-icon name="info" /><span>À propos</span>
+      </button>
+      <button
+        type="button"
+        class="icon-button"
+        aria-label="Thème sombre"
+        [attr.aria-pressed]="darkMode()"
+        (click)="toggleTheme()"
+        [title]="darkMode() ? 'Passer au thème clair' : 'Passer au thème sombre'"
+      >
+        <app-icon [name]="darkMode() ? 'sun' : 'moon'" />
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="contenu" class="container" tabindex="-1">
+  <router-outlet />
+</main>
+
+<dialog #about class="surface" aria-labelledby="about-title">
+  <div class="dialog-heading">
+    <h2 id="about-title">À propos de Vigie DNS</h2>
+    <button type="button" class="icon-button" aria-label="Fermer" (click)="about.close()">
+      <app-icon name="close" />
+    </button>
+  </div>
+  <p>Vigie DNS est un projet de l’Université de Haute-Alsace consacré au filtrage DNS.</p>
+  <p>
+    Le DNS permet de retrouver l’adresse IP d’un site à partir de son nom de domaine. Le filtrage
+    permet de bloquer certains domaines selon les règles du réseau.
+  </p>
+  <p>Le portail est en préparation. Aucune donnée de navigation n’est affichée pour le moment.</p>
+</dialog>
