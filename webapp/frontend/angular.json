@@ -45,6 +45,12 @@
               "outputHashing": "all"
             },
             "development": {
+              "fileReplacements": [
+                {
+                  "replace": "src/app/core/auth/auth.provider.ts",
+                  "with": "src/app/core/auth/auth.provider.development.ts"
+                }
+              ],
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true

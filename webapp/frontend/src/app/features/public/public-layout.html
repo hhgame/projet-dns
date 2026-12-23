@@ -33,6 +33,15 @@
       >
         <app-icon [name]="darkMode() ? 'sun' : 'moon'" />
       </button>
+      <a
+        class="primary"
+        [routerLink]="auth.username() ? '/admin/dashboard' : '/login'"
+        routerLinkActive="current"
+        aria-label="Espace administrateur"
+      >
+        <app-icon [name]="auth.username() ? 'dashboard' : 'lock'" />
+        <span>Espace administrateur</span>
+      </a>
     </div>
   </div>
 </header>

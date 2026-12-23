@@ -1,0 +1,95 @@
+<section class="surface" aria-labelledby="login-title">
+  <div class="title-row">
+    <app-icon name="lock" />
+    <h1 id="login-title">Connexion administrateur</h1>
+  </div>
+
+  <form
+    [formGroup]="form"
+    (ngSubmit)="submit()"
+    (input)="error.set('')"
+    [attr.aria-busy]="pending()"
+    novalidate
+  >
+    <div>
+      <label for="username">Identifiant</label>
+      @let invalidUsername = fields.username.touched && fields.username.invalid;
+      <input
+        id="username"
+        #usernameInput
+        type="text"
+        formControlName="username"
+        autocomplete="username"
+        autocapitalize="none"
+        spellcheck="false"
+        required
+        maxlength="64"
+        [readOnly]="pending()"
+        [attr.aria-invalid]="invalidUsername"
+        [attr.aria-describedby]="invalidUsername ? 'username-error' : null"
+      />
+      @if (invalidUsername) {
+        <p id="username-error" class="field-error" role="alert">
+          {{
+            fields.username.hasError('required')
+              ? 'Saisissez votre identifiant.'
+              : 'L’identifiant doit comporter entre 3 et 64 caractères.'
+          }}
+        </p>
+      }
+    </div>
+
+    <div>
+      <label for="password">Mot de passe</label>
+      @let invalidPassword = fields.password.touched && fields.password.invalid;
+      <div class="password">
+        <input
+          id="password"
+          #passwordInput
+          [type]="revealPassword() ? 'text' : 'password'"
+          formControlName="password"
+          autocomplete="current-password"
+          required
+          maxlength="128"
+          [readOnly]="pending()"
+          [attr.aria-invalid]="invalidPassword"
+          [attr.aria-describedby]="invalidPassword ? 'password-error' : null"
+        />
+        <button
+          class="icon-button"
+          type="button"
+          [disabled]="pending()"
+          (click)="revealPassword.set(!revealPassword())"
+          [attr.aria-label]="
+            revealPassword() ? 'Masquer le mot de passe' : 'Afficher le mot de passe'
+          "
+        >
+          <app-icon [name]="revealPassword() ? 'eyeOff' : 'eye'" />
+        </button>
+      </div>
+      @if (invalidPassword) {
+        <p id="password-error" class="field-error" role="alert">
+          {{
+            fields.password.hasError('required')
+              ? 'Saisissez votre mot de passe.'
+              : 'Le mot de passe doit comporter entre 8 et 128 caractères.'
+          }}
+        </p>
+      }
+    </div>
+
+    @if (error()) {
+      <p class="login-error" role="alert">{{ error() }}</p>
+    }
+    <button class="primary" type="submit" [disabled]="pending()">
+      {{ pending() ? 'Connexion en cours…' : 'Se connecter' }}
+      @if (!pending()) {
+        <app-icon name="arrow" />
+      }
+    </button>
+  </form>
+
+  @if (auth.notice; as notice) {
+    <p class="notice"><app-icon name="info" />{{ notice }}</p>
+  }
+</section>

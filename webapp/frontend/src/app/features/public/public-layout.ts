@@ -1,4 +1,6 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { AuthService } from '../../core/auth/auth.service';
+import { Theme } from '../../core/theme';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Icon } from '../../shared/icon/icon';
 
@@ -10,7 +12,8 @@ import { Icon } from '../../shared/icon/icon';
   host: { '[class.dark]': 'darkMode()' },
 })
 export class PublicLayout {
-  protected readonly darkMode = signal(false);
+  protected readonly auth = inject(AuthService);
+  protected readonly darkMode = inject(Theme).darkMode;
   protected readonly links = [
     { path: '/', label: 'Accueil', icon: 'home' },
     { path: '/stats', label: 'Statistiques', icon: 'chart' },

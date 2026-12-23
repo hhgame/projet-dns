@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
+import { authProvider } from './core/auth/auth.provider.development';
 
 describe('Portail public', () => {
   let fixture: ComponentFixture<App>;
@@ -9,7 +10,10 @@ describe('Portail public', () => {
   let router: Router;
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ imports: [App], providers: [provideRouter(routes)] });
+    TestBed.configureTestingModule({
+      imports: [App],
+      providers: [provideRouter(routes), authProvider],
+    });
     fixture = TestBed.createComponent(App);
     page = fixture.nativeElement;
     router = TestBed.inject(Router);
@@ -32,6 +36,17 @@ describe('Portail public', () => {
     expect(page.querySelector('[aria-current="page"]')?.getAttribute('href')).toBe('/');
   });
 
+  it('ouvre la connexion depuis l’espace administrateur de l’accueil public', async () => {
+    expect(router.url).toBe('/');
+    const link = page.querySelector<HTMLAnchorElement>('header a[href="/login"]')!;
+    expect(link.textContent.trim()).toBe('Espace administrateur');
+    expect(link.getAttribute('aria-label')).toBe('Espace administrateur');
+    link.click();
+    await fixture.whenStable();
+    expect(router.url).toBe('/login');
+    expect(page.querySelector('form input[type="password"]')).not.toBeNull();
+  });
+
   it.each([
     ['/stats', 'Statistiques globales'],
     ['/me', 'Mon activité'],
@@ -46,8 +61,14 @@ describe('Portail public', () => {
     expect(page.querySelector('main a')?.getAttribute('href')).toBe('/');
   });
 
+  it('conserve la page 404 pour les URL inconnues', async () => {
+    await navigate('/inconnu');
+    expect(page.querySelector('main')?.textContent).toContain('Erreur 404');
+    expect(page.querySelector('main h1')?.textContent).toBe('Page introuvable');
+    expect(page.querySelector('main a')?.getAttribute('href')).toBe('/');
+  });
+
   it.each([
-    '/inconnu',
     '/admin',
     '/admin/dashboard',
     '/admin/lists',
@@ -55,12 +76,12 @@ describe('Portail public', () => {
     '/admin/groups',
     '/admin/clients',
     '/admin/logs',
-  ])('affiche une 404 sans administration sur %s', async (path) => {
+  ])('redirige les visiteurs vers la connexion pour %s', async (path) => {
     await navigate(path);
-    expect(page.querySelector('main')?.textContent).toContain('Erreur 404');
-    expect(page.querySelector('main h1')?.textContent).toBe('Page introuvable');
+    expect(router.url).toBe('/login');
+    expect(page.querySelector('main h1')?.textContent).toBe('Connexion administrateur');
     expect(page.querySelector('aside, app-admin-layout, a[href^="/admin"]')).toBeNull();
-    expect(page.querySelector('main a')?.getAttribute('href')).toBe('/');
+    expect(page.querySelector('form input[type="password"]')).not.toBeNull();
   });
 
   it('permet de sauter la navigation au clavier', () => {

@@ -1,9 +1,16 @@
 import { Routes } from '@angular/router';
+import { guestOnly, requireAdmin } from './core/auth/auth.guards';
 import { PublicLayout } from './features/public/public-layout';
 import { Home } from './features/public/home/home';
 import { NotFound } from './features/public/not-found/not-found';
 
 export const routes: Routes = [
+  {
+    path: 'admin',
+    canMatch: [requireAdmin],
+    canActivateChild: [requireAdmin],
+    loadChildren: () => import('./features/admin/admin.routes').then((m) => m.adminRoutes),
+  },
   {
     path: '',
     component: PublicLayout,
@@ -20,7 +27,12 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/public/my-activity/my-activity').then((m) => m.MyActivity),
       },
-      // L’administration restera hors du routeur public jusqu’à la mise en place des contrôles d’accès.
+      {
+        path: 'login',
+        title: 'Connexion administrateur | Vigie DNS',
+        canActivate: [guestOnly],
+        loadComponent: () => import('./features/public/login/login').then((m) => m.Login),
+      },
       { path: '**', title: 'Page introuvable | Vigie DNS', component: NotFound },
     ],
   },

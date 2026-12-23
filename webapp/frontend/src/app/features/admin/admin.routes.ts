@@ -10,7 +10,6 @@ class AdminPlaceholder {
   protected readonly title = inject(ActivatedRoute).snapshot.title;
 }
 
-// Ces routes ne sont enregistrées que dans les tests, en attendant l’authentification.
 export const adminRoutes: Routes = [
   {
     path: '',

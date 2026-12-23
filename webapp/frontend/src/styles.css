@@ -15,6 +15,8 @@
   --surface: #fff;
   --ink: #1a2e27;
   --muted: #50645c;
+  --input-border: #7d9188;
+  --error: #ac3029;
   --line: #d9e3dd;
   --heading: var(--forest);
   --accent: var(--green);
@@ -35,6 +37,8 @@
   --surface: #19251f;
   --ink: #edf4f0;
   --muted: #c1d1c9;
+  --input-border: #82988d;
+  --error: #ffa89d;
   --line: #374c42;
   --heading: var(--pale);
   --accent: #94d3b6;
@@ -172,6 +176,31 @@ main:focus {
 
 .icon-button:hover {
   background: var(--section);
+}
+
+.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  background: var(--accent);
+  color: var(--surface);
+  font-weight: 600;
+  border-radius: 0.625rem;
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--heading);
+}
+
+.primary:disabled {
+  cursor: wait;
+}
+
+.primary app-icon {
+  font-size: 1.125rem;
 }
 
 @media (prefers-reduced-motion: no-preference) {

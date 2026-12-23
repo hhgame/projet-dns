@@ -1,5 +1,5 @@
 <aside>
-  <div class="brand">Vigie DNS</div>
+  <a class="brand" routerLink="/" aria-label="Vigie DNS, accueil">Vigie DNS</a>
   <nav aria-label="Administration">
     @for (section of sections; track section.path) {
       <a [routerLink]="section.path" routerLinkActive="current" ariaCurrentWhenActive="page">
@@ -7,6 +7,13 @@
       </a>
     }
   </nav>
+  <div class="session">
+    <span class="username">{{ auth.username() }}</span>
+    @if (auth.notice; as notice) {
+      <span class="notice">{{ notice }}</span>
+    }
+    <button type="button" (click)="auth.logout()"><app-icon name="logout" />Se déconnecter</button>
+  </div>
 </aside>
 <main id="contenu" tabindex="-1">
   <router-outlet />

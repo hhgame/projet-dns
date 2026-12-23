@@ -7,6 +7,8 @@
 }
 
 aside {
+  display: flex;
+  flex-direction: column;
   background: var(--header);
   color: var(--pale);
 }
@@ -24,7 +26,7 @@ nav {
   padding: 0.75rem 0.5rem;
 }
 
-a {
+nav a {
   display: flex;
   align-items: center;
   gap: 0.625rem;
@@ -35,7 +37,8 @@ a {
   border-radius: 0.25rem;
 }
 
-a:hover {
+nav a:hover,
+button:hover {
   background: rgb(228 239 233 / 9%);
 }
 
@@ -46,7 +49,8 @@ a.current {
   font-weight: 600;
 }
 
-a:focus-visible {
+a:focus-visible,
+button:focus-visible {
   outline-color: white;
   outline-offset: -2px;
 }
@@ -59,6 +63,38 @@ main {
   padding: clamp(1rem, 3vw, 2rem);
 }
 
+.session {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: auto;
+  padding: 1rem;
+  border-top: 1px solid rgb(228 239 233 / 18%);
+}
+
+.username {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.notice {
+  font-size: 0.8125rem;
+  color: #b7d8c8;
+}
+
+button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+  border: 1px solid var(--sage);
+  border-radius: 0.625rem;
+  color: white;
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+
 @media (max-width: 46rem) {
   :host {
     grid-template-columns: minmax(0, 1fr);
@@ -67,7 +103,35 @@ main {
   nav {
     grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
   }
-  a {
+  nav a {
     padding-inline: 0.5rem;
+  }
+
+  .session {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding-block: 0.75rem;
+  }
+
+  button {
+    padding-inline: 0.75rem;
+    margin: 0 0 0 auto;
+  }
+}
+
+@media (max-width: 28rem) {
+  nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  nav a {
+    font-size: 0.8125rem;
+    padding-inline: 0.25rem;
+  }
+
+  .session button {
+    width: 100%;
   }
 }
