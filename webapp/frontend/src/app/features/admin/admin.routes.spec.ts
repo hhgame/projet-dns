@@ -63,9 +63,17 @@ describe('Administration avec simulation de développement', () => {
     for (const link of links) {
       await harness.navigateByUrl(link.pathname);
       await harness.fixture.whenStable();
-      expect(page.querySelector('h1')?.textContent).toBe(
-        link.pathname === '/admin/logs' ? 'Journaux DNS' : link.textContent.trim(),
-      );
+      if (link.pathname === '/admin/lists') {
+        expect(page.querySelector('app-admin-lists h1')?.textContent).toBe('Listes de filtrage');
+        expect(page.querySelector('app-admin-lists tbody')).toBeNull();
+        expect(page.querySelector('app-admin-lists [role=alert]')?.textContent).toContain(
+          'démonstration',
+        );
+      } else {
+        expect(page.querySelector('h1')?.textContent).toBe(
+          link.pathname === '/admin/logs' ? 'Journaux DNS' : link.textContent.trim(),
+        );
+      }
       if (link.pathname === '/admin/logs') {
         expect(page.querySelector('app-admin-logs')).not.toBeNull();
         expect(page.querySelector('app-admin-logs tbody')).toBeNull();
@@ -89,6 +97,8 @@ describe('Administration avec simulation de développement', () => {
     expect(router.url).toBe('/login');
     expect(TestBed.inject(AuthService).hasAdminAccess()).toBe(false);
     await harness.navigateByUrl('/admin/logs');
+    expect(router.url).toBe('/login');
+    await harness.navigateByUrl('/admin/lists');
     expect(router.url).toBe('/login');
     expect(harness.routeNativeElement!.querySelector('aside')).toBeNull();
   });

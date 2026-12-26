@@ -3,6 +3,7 @@ import { ActivatedRoute, Routes } from '@angular/router';
 import { AdminLayout, adminSections } from './admin-layout';
 import { adminStatsProvider } from './dashboard/admin-stats.provider';
 import { Dashboard } from './dashboard/dashboard';
+import { adminListsProvider } from './lists/admin-lists.provider';
 import { adminLogsProvider } from './logs/admin-logs.provider';
 
 @Component({
@@ -22,6 +23,14 @@ export const adminRoutes: Routes = [
       ...adminSections.map(({ path, title }) => {
         if (path === 'dashboard') {
           return { path, title, component: Dashboard, providers: [adminStatsProvider] };
+        }
+        if (path === 'lists') {
+          return {
+            path,
+            title: 'Listes de filtrage',
+            providers: [adminListsProvider],
+            loadComponent: () => import('./lists/admin-lists').then((m) => m.AdminLists),
+          };
         }
         if (path === 'logs') {
           return {

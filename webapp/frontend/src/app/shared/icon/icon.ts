@@ -1,6 +1,11 @@
 import { Component, input } from '@angular/core';
 
 const paths = {
+  magnify: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
+  plus: 'M12 5v14M5 12h14',
+  edit: 'M14 5l5 5M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15z',
+  trash: 'M3 6h18M9 6V3h6v3m-10 0 1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M10 10v7m4-7v7',
+  local: 'M5 4h14l3 11v4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-4zM2 14h20M6 17h1m3 0h1',
   download: 'M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
   sort: 'M5 4v16m-3-3 3 3 3-3M10 5h11M10 10h8M10 15h5',
   reset: 'M3 4v6h6M3 10a9 9 0 1 1 2 8',

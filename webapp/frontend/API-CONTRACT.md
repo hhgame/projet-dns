@@ -2,33 +2,37 @@
 
 **État du 26 décembre 2026 · À valider avec le responsable du backend.**
 
-Les six premières routes décrivent les échanges attendus par les services Angular. Le dépôt ne contient pas encore le serveur FastAPI ni son schéma OpenAPI. Les codes de succès indiqués sont proposés pour l’intégration. Les exemples sont fictifs.
+Les dix premières opérations décrivent les échanges attendus par les services Angular. Le dépôt ne contient pas encore le serveur FastAPI ni son schéma OpenAPI. Les codes de succès indiqués sont proposés pour l’intégration. Les exemples sont fictifs.
 
 ## 1. Routes attendues par Angular
 
-| Méthode et chemin       | Appelant                   | Entrée                                     | Succès proposé                                                |
-| ----------------------- | -------------------------- | ------------------------------------------ | ------------------------------------------------------------- |
-| `POST /api/auth/login`  | Connexion administrateur   | JSON `username`, `password`                | `200` avec identité et jeton                                  |
-| `POST /api/auth/logout` | Déconnexion administrateur | En-tête `Authorization: Bearer <jeton>`    | `204` sans corps                                              |
-| `GET /api/public/stats` | Statistiques globales      | Aucune                                     | `200` avec agrégats ou `204`                                  |
-| `GET /api/me/activity`  | Mon activité               | Aucune, IP déterminée par le serveur       | `200` avec profil, compteurs et historique ou `204`           |
-| `GET /api/admin/stats`  | Tableau de bord            | En-tête `Authorization: Bearer <jeton>`    | `200` avec compteurs, série, classements et requêtes ou `204` |
-| `GET /api/admin/logs`   | Journaux DNS               | Jeton Bearer, pagination, ordre et filtres | `200` avec `total` et `items` ou `204`                        |
+| Méthode et chemin              | Appelant                   | Entrée                                     | Succès proposé                                                |
+| ------------------------------ | -------------------------- | ------------------------------------------ | ------------------------------------------------------------- |
+| `POST /api/auth/login`         | Connexion administrateur   | JSON `username`, `password`                | `200` avec identité et jeton                                  |
+| `POST /api/auth/logout`        | Déconnexion administrateur | En-tête `Authorization: Bearer <jeton>`    | `204` sans corps                                              |
+| `GET /api/public/stats`        | Statistiques globales      | Aucune                                     | `200` avec agrégats ou `204`                                  |
+| `GET /api/me/activity`         | Mon activité               | Aucune, IP déterminée par le serveur       | `200` avec profil, compteurs et historique ou `204`           |
+| `GET /api/admin/stats`         | Tableau de bord            | En-tête `Authorization: Bearer <jeton>`    | `200` avec compteurs, série, classements et requêtes ou `204` |
+| `GET /api/admin/logs`          | Journaux DNS               | Jeton Bearer, pagination, ordre et filtres | `200` avec `total` et `items` ou `204`                        |
+| `GET /api/admin/lists`         | Listes de filtrage         | Jeton Bearer                               | `200` avec un tableau de listes                               |
+| `POST /api/admin/lists`        | Création d’une liste       | Jeton Bearer et JSON                       | `201` avec la liste créée                                     |
+| `PATCH /api/admin/lists/{id}`  | Modification ou activation | Jeton Bearer, identifiant et JSON          | `200` avec la liste mise à jour                               |
+| `DELETE /api/admin/lists/{id}` | Suppression d’une liste    | Jeton Bearer et identifiant                | `204` sans corps                                              |
 
-Les six URL n’utilisent aucun paramètre de chemin. Seuls les journaux utilisent des paramètres de requête. Seule la connexion envoie un corps. Les statistiques publiques et l’activité personnelle sont accessibles sans session administrateur. Angular transmet le jeton uniquement pour le tableau de bord, les journaux et la déconnexion.
+Seuls les journaux utilisent des paramètres de requête. La modification et la suppression d’une liste utilisent un identifiant dans le chemin. La connexion, la création et la modification envoient un corps JSON. Les statistiques publiques et l’activité personnelle sont accessibles sans session administrateur. Angular transmet le jeton pour les routes `/api/admin/` et la déconnexion.
 
 ### Transport et déploiement
 
 - Les chemins commençant par `/api/` utilisent l’origine du navigateur. Les requêtes et réponses avec un corps utilisent `application/json` en UTF-8. Chaque appel expire côté Angular après 10 secondes.
 - En production, servir le portail en HTTPS et acheminer `/api/` vers FastAPI via Nginx. Convenir de la conservation ou du retrait du préfixe pour éviter une duplication. Les erreurs de l’API doivent conserver leur statut HTTP, sans renvoyer le fichier `index.html` du portail. Voir [l’architecture du dépôt](../../docs/dns-proxy-guide.md).
 - Aucun proxy local n’est déclaré dans [angular.json](angular.json). Un processus FastAPI sur un autre port ne recevra pas automatiquement les appels. Pour l’essai complet, servir la compilation de production derrière le même point d’entrée que FastAPI, ou prévoir un proxy local équivalent.
-- Les quatre `GET` utilisent `cache: 'no-store'` dans le client. Prévoir aussi `Cache-Control: no-store` côté serveur pour la session, l’activité personnelle, le tableau de bord et les journaux DNS. Exclure les mots de passe et les jetons des journaux.
+- Les cinq `GET` utilisent `cache: 'no-store'` dans le client. Prévoir aussi `Cache-Control: no-store` côté serveur pour la session, l’activité personnelle, le tableau de bord, les journaux DNS et les listes. Exclure les mots de passe et les jetons des journaux.
 
 ### Choisir le mode de vérification
 
 Commandes à exécuter dans `webapp/frontend`.
 
-| Configuration | Commande                                | Connexion et déconnexion | `/stats` et `/me` | `/admin/dashboard` | `/admin/logs`                        |
+| Configuration | Commande                                | Connexion et déconnexion | `/stats` et `/me` | `/admin/dashboard` | `/admin/logs` et `/admin/lists`      |
 | ------------- | --------------------------------------- | ------------------------ | ----------------- | ------------------ | ------------------------------------ |
 | `development` | `npm.cmd start`                         | Simulées                 | HTTP              | Simulé             | Indisponible avec la session simulée |
 | `demo`        | `npm.cmd start -- --configuration demo` | Simulées                 | Simulées          | Simulé             | Simulés                              |
@@ -36,7 +40,7 @@ Commandes à exécuter dans `webapp/frontend`.
 
 En développement, une connexion réussie ne valide donc pas FastAPI. Pour déployer, utiliser exclusivement la sortie `dist/frontend/browser` d’une compilation de production. Une erreur HTTP ne déclenche aucun repli sur des données de démonstration.
 
-Les remplacements de fichiers isolent les données fictives dans [le fournisseur d’authentification](src/app/core/auth/auth.provider.development.ts), [le fournisseur du tableau de bord](src/app/features/admin/dashboard/admin-stats.provider.demo.ts), [le fournisseur des journaux](src/app/features/admin/logs/admin-logs.provider.demo.ts), [le service des statistiques publiques](src/app/features/public/stats/public-stats.service.demo.ts) et [le service d’activité](src/app/features/public/my-activity/my-activity.service.demo.ts). Les composants et leurs modèles HTML affichent les valeurs reçues et l’indication du mode actif.
+Les remplacements de fichiers isolent les données fictives dans [le fournisseur d’authentification](src/app/core/auth/auth.provider.development.ts), [le fournisseur du tableau de bord](src/app/features/admin/dashboard/admin-stats.provider.demo.ts), [le fournisseur des journaux](src/app/features/admin/logs/admin-logs.provider.demo.ts), [le fournisseur des listes](src/app/features/admin/lists/admin-lists.provider.demo.ts), [le service des statistiques publiques](src/app/features/public/stats/public-stats.service.demo.ts) et [le service d’activité](src/app/features/public/my-activity/my-activity.service.demo.ts). Les composants et leurs modèles HTML affichent les valeurs reçues et l’indication du mode actif.
 
 ## 2. Session administrateur
 
@@ -77,7 +81,7 @@ Le client envoie `Authorization: Bearer <access_token>` sans corps. Le serveur d
 
 Angular ferme la session locale immédiatement, même en cas d’erreur réseau. Dans ce cas, la révocation serveur reste à confirmer. Un rechargement ou une expiration locale ne déclenche pas cette requête. Les futurs contrôles d’administration devront vérifier l’autorisation côté serveur à chaque requête, indépendamment des guards Angular. Voir les [recommandations OWASP pour les API REST](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
 
-## 3. Statistiques, activité et journaux
+## 3. Statistiques, activité, journaux et listes
 
 ### Règles communes aux trois réponses statistiques
 
@@ -283,6 +287,121 @@ Authorization: Bearer <access_token>
 
 **Export CSV local.** Le [générateur CSV](src/app/features/admin/logs/logs-csv.ts) reprend les huit colonnes visibles, en séparant date et heure locales. Il exporte uniquement la page courante dans son ordre d’affichage, sans requête supplémentaire, identifiant interne, motif brut ou jeton. L’export utilise UTF-8 avec BOM, des points-virgules et des champs entre guillemets. Les guillemets internes sont doublés, les contrôles et sauts de ligne remplacés par des espaces et les débuts de formule neutralisés par une apostrophe. Tenir compte des [limites de ces protections dans les tableurs décrites par OWASP](https://owasp.org/www-community/attacks/CSV_Injection), en particulier après réenregistrement. Le fichier contient des IP et des domaines et doit rester réservé aux administrateurs.
 
+### Listes de filtrage
+
+[Service HTTP](src/app/features/admin/lists/admin-lists.service.ts) · [Modèles et contrôles](src/app/features/admin/lists/admin-lists.model.ts) · [Formulaire](src/app/features/admin/lists/list-dialog.ts) · [Schéma PostgreSQL](../../database/migrations/001_initial_schema.sql)
+
+Les quatre opérations exigent `Authorization: Bearer <access_token>` et un contrôle du rôle `ADMIN` par FastAPI. Elles portent uniquement sur les métadonnées des listes. Aucun téléchargement, import de fichier, changement de groupe ni ajout de domaine n’est déclenché. Les exemples ci-dessous décrivent une proposition à valider avec le backend.
+
+| Champ          | Règles proposées                                                                                                                                                                                                             |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`           | Identifiant généré par PostgreSQL, entier positif représentable exactement en JavaScript. Lecture seule.                                                                                                                     |
+| `name`         | Nom obligatoire, après suppression des espaces aux extrémités. Unicité dans toute la table `lists`. La comparaison distingue les majuscules des minuscules, comme la contrainte `UNIQUE` actuelle.                           |
+| `list_type`    | Valeur exacte `blacklist` ou `whitelist`.                                                                                                                                                                                    |
+| `source_type`  | Valeur exacte `local` ou `remote`. Valeur initiale `local`.                                                                                                                                                                  |
+| `source_url`   | Chaîne ou `null` en base. Pour les écritures du formulaire, envoyer `null` en mode local et exiger une URL HTTP ou HTTPS absolue sans identifiants en mode distant. Cette règle supplémentaire est à confirmer côté FastAPI. |
+| `enabled`      | Booléen, initialement `true`. Une liste activée doit encore être associée à un groupe compatible pour être utilisée par le proxy.                                                                                            |
+| `domain_count` | Entier positif ou nul, calculé côté backend en comptant les lignes de `domains` par `list_id`, y compris zéro pour les listes vides. Lecture seule.                                                                          |
+
+La table `lists` contient aussi `created_at` et `updated_at`. Ces horodatages sont gérés par le serveur. Le frontend ne les envoie pas. Le serveur doit maintenir `updated_at` à chaque modification.
+
+### GET /api/admin/lists
+
+Sans corps ni paramètres. La recherche par nom ou provenance affichée et les filtres par type et par état sont locaux. La provenance affiche « Locale » ou l’hôte de l’URL distante. Le formulaire de modification permet de consulter l’URL complète.
+
+**Réponse proposée · 200 OK** avec le tableau complet, ou `[]` si aucune liste n’existe. Le client accepte aussi `204`.
+
+```json
+[
+  {
+    "id": 21,
+    "name": "Campus",
+    "list_type": "whitelist",
+    "source_type": "local",
+    "source_url": null,
+    "enabled": true,
+    "domain_count": 38
+  },
+  {
+    "id": 22,
+    "name": "Annonces",
+    "list_type": "blacklist",
+    "source_type": "remote",
+    "source_url": "https://dns.example/ads.txt",
+    "enabled": false,
+    "domain_count": 1550
+  }
+]
+```
+
+### POST /api/admin/lists
+
+Les cinq champs modifiables sont envoyés en JSON. Le serveur génère l’identifiant et crée la liste vide sans l’associer automatiquement à un groupe.
+
+```json
+{
+  "name": "Travail",
+  "list_type": "blacklist",
+  "source_type": "local",
+  "source_url": null,
+  "enabled": true
+}
+```
+
+**Réponse proposée · 201 Created**
+
+```json
+{
+  "id": 23,
+  "name": "Travail",
+  "list_type": "blacklist",
+  "source_type": "local",
+  "source_url": null,
+  "enabled": true,
+  "domain_count": 0
+}
+```
+
+### PATCH /api/admin/lists/{id}
+
+L’identifiant de la liste figure dans le chemin. Appliquer uniquement les champs présents et distinguer un champ absent de `source_url: null`. Le formulaire envoie les cinq champs modifiables ensemble. Une modification de provenance conserve les domaines existants.
+
+```json
+{
+  "name": "Travail distant",
+  "list_type": "blacklist",
+  "source_type": "remote",
+  "source_url": "https://filtres.example/travail.txt",
+  "enabled": true
+}
+```
+
+L’interrupteur d’état envoie uniquement un booléen explicite pour éviter de modifier les autres champs.
+
+```json
+{ "enabled": false }
+```
+
+**Réponse proposée · 200 OK** avec la liste complète après chaque écriture. Exemple après les deux modifications successives sur la liste 23.
+
+```json
+{
+  "id": 23,
+  "name": "Travail distant",
+  "list_type": "blacklist",
+  "source_type": "remote",
+  "source_url": "https://filtres.example/travail.txt",
+  "enabled": false,
+  "domain_count": 0
+}
+```
+
+### DELETE /api/admin/lists/{id}
+
+Après confirmation explicite, sans corps. **Réponse proposée · 204 No Content**. La suppression en cascade concerne les domaines, les exceptions liées à cette liste et les associations dans `group_lists`. Les groupes et exceptions globales sont conservés. PostgreSQL conserve également les journaux et l’historique des imports, avec mise à `NULL` des références à la liste supprimée.
+
+La page attend la réussite de chaque écriture avant de modifier les lignes affichées. Les opérations échouées ne sont pas rejouées automatiquement. En mode `demo`, les modifications résident uniquement en mémoire et sont réinitialisées lors de la déconnexion ou du rechargement.
+
 ## 4. Erreurs et comportement attendu
 
 L’interface exploite le statut HTTP. Elle n’affiche pas le détail brut du serveur. Pour les erreurs métier, on propose un objet JSON avec un message générique, par exemple pour `401`.
@@ -300,9 +419,13 @@ L’interface exploite le statut HTTP. Elle n’affiche pas le détail brut du s
 | `422` de validation, `5xx`, délai dépassé ou erreur réseau à la connexion   | Service indisponible. Éviter de renvoyer les valeurs sensibles dans les [erreurs de validation FastAPI](https://fastapi.tiangolo.com/tutorial/handling-errors/). |
 | Échec de lecture ou données invalides sur `/stats`                          | Message et nouvelle tentative possible. Les derniers agrégats valides restent visibles en cas d’échec de l’actualisation.                                        |
 | Échec de lecture ou données invalides sur `/me`                             | Message et nouvelle tentative possible. L’activité précédente est retirée de l’écran.                                                                            |
-| `401` sur `/api/admin/stats` ou `/api/admin/logs`                           | Effacement de la session et retour à la connexion, sans appel de déconnexion.                                                                                    |
-| `403` sur `/api/admin/stats` ou `/api/admin/logs`                           | Retrait des données et message de droits insuffisants.                                                                                                           |
+| `401` sur une route `/api/admin/`                                           | Effacement de la session et retour à la connexion, sans appel de déconnexion.                                                                                    |
+| `403` sur une route `/api/admin/`                                           | Retrait des données et message de droits insuffisants.                                                                                                           |
 | Autre échec ou réponse invalide sur `/api/admin/stats` ou `/api/admin/logs` | Retrait des données et possibilité de réessayer.                                                                                                                 |
+| Lecture des listes impossible ou réponse invalide                           | Retrait des données et possibilité de réessayer.                                                                                                                 |
+| `404` sur une écriture de liste                                             | Fermeture du dialogue et invitation à relire les listes.                                                                                                         |
+| `409` ou `422` sur une écriture de liste                                    | Message de conflit ou de validation. Les données saisies sont conservées pour correction.                                                                        |
+| Autre échec d’une écriture de liste                                         | Aucun succès présumé. Actualiser les listes avant toute nouvelle tentative.                                                                                      |
 | Échec de déconnexion                                                        | Session locale effacée. Le client ne confirme pas la révocation distante.                                                                                        |
 
 ## 5. Pistes du PDF Personne 2 à arbitrer séparément
@@ -322,17 +445,18 @@ Le PDF envisage un cookie de renouvellement, un corps JSON `{}` et une réponse 
 
 Cette piste nécessite une décision explicite sur le cookie, sa révocation, la protection des requêtes et la restauration de session. Pour réutiliser le service actuel, harmoniser la réponse avec les cinq champs de connexion. Aucune dépendance à cette route pour le premier raccordement.
 
-Les [routes de navigation administrateur](src/app/features/admin/admin.routes.ts) ne définissent aucun contrat HTTP. Les chemins, méthodes et schémas de gestion des listes, domaines, imports, exceptions, groupes et clients restent à concevoir. Le [schéma PostgreSQL](../../database/migrations/001_initial_schema.sql) fournit des noms et des contraintes, sans fixer cette interface.
+Les [routes de navigation administrateur](src/app/features/admin/admin.routes.ts) ne définissent aucun contrat HTTP. Les chemins, méthodes et schémas de gestion des domaines individuels, imports, exceptions, groupes et clients restent à concevoir. Le [schéma PostgreSQL](../../database/migrations/001_initial_schema.sql) fournit des noms et des contraintes, sans fixer cette interface.
 
 ## 6. Décisions avant le premier essai FastAPI
 
-- [ ] **Routage** — fixer le préfixe transmis à FastAPI, les chemins sans barre finale et le point d’entrée local pour tester les six routes ensemble.
+- [ ] **Routage** — fixer le préfixe transmis à FastAPI, les chemins sans barre finale et le point d’entrée local pour tester les dix opérations ensemble.
 - [ ] **Authentification** — confirmer JSON, limites de saisie, rôle `ADMIN`, cinq champs de réponse, durée du jeton, révocation, limitation des tentatives et traitement des erreurs `401`, `403`, `422` et `429`.
 - [ ] **Statistiques** — fixer la période, le fuseau, le sens des deux compteurs de filtrage et la convention de `block_rate`. Valider le schéma public sans donnée individuelle.
 - [ ] **Activité** — vérifier la correspondance HTTP/DNS pour IPv4 et IPv6, les mandataires de confiance, les IP partagées, le groupe par défaut, le volume d’historique et la distinction entre absence de données et accès refusé.
 - [ ] **Tableau de bord** — valider la fenêtre glissante de 24 heures, les tranches horaires, la définition des compteurs de configuration et la limite de cinq lignes par tableau. Vérifier les refus `401` et `403`.
 - [ ] **Journaux** — confirmer le format paginé, les filtres partiels, les bornes UTC, le tri stable, le nom historique de la liste et les contrôles du rôle. Vérifier la pagination pendant les insertions et la purge des entrées.
-- [ ] **Recette commune** — comparer ces exemples au schéma OpenAPI du backend. Tester une connexion suivie de la lecture du tableau de bord puis d’une déconnexion, les quatre lectures vides, une panne, puis deux clients distincts dont les journaux ne doivent jamais être mélangés.
+- [ ] **Listes** — valider `domain_count`, les règles de provenance et d’unicité, le traitement des changements de type pour les groupes associés, les conflits `409` et la suppression en cascade. Tester les quatre opérations sur une liste de test vide.
+- [ ] **Recette commune** — comparer ces exemples au schéma OpenAPI du backend. Tester une connexion suivie de la lecture du tableau de bord puis d’une déconnexion, les cinq lectures vides, une panne, puis deux clients distincts dont les journaux ne doivent jamais être mélangés.
 
 ## 7. Vérifications reproductibles
 
@@ -343,4 +467,4 @@ npm.cmd test -- --watch=false
 npm.cmd run build -- --configuration production
 ```
 
-Les tests avec `HttpTestingController` examinent les méthodes, les URL et le traitement des réponses dans [le service d’authentification](src/app/core/auth/auth.service.spec.ts), [la connexion](src/app/features/public/login/login.spec.ts), [les statistiques](src/app/features/public/stats/stats.spec.ts), [le tableau de bord](src/app/features/admin/dashboard/dashboard.spec.ts), [les journaux](src/app/features/admin/logs/admin-logs.spec.ts) et [l’activité](src/app/features/public/my-activity/my-activity.spec.ts). Ils simulent les réponses HTTP. L’isolation des données par FastAPI, le routage via Nginx et la révocation effective des jetons restent à vérifier avec le backend.
+Les tests avec `HttpTestingController` examinent les méthodes, les URL et le traitement des réponses dans [le service d’authentification](src/app/core/auth/auth.service.spec.ts), [la connexion](src/app/features/public/login/login.spec.ts), [les statistiques](src/app/features/public/stats/stats.spec.ts), [le tableau de bord](src/app/features/admin/dashboard/dashboard.spec.ts), [les journaux](src/app/features/admin/logs/admin-logs.spec.ts), [les listes](src/app/features/admin/lists/admin-lists.spec.ts) et [l’activité](src/app/features/public/my-activity/my-activity.spec.ts). Ils simulent les réponses HTTP. L’isolation des données par FastAPI, le routage via Nginx et la révocation effective des jetons restent à vérifier avec le backend.

@@ -45,6 +45,10 @@
             "demo": {
               "fileReplacements": [
                 {
+                  "replace": "src/app/features/admin/lists/admin-lists.provider.ts",
+                  "with": "src/app/features/admin/lists/admin-lists.provider.demo.ts"
+                },
+                {
                   "replace": "src/app/features/admin/logs/admin-logs.provider.ts",
                   "with": "src/app/features/admin/logs/admin-logs.provider.demo.ts"
                 },
