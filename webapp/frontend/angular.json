@@ -24,9 +24,7 @@
                 "input": "public"
               }
             ],
-            "styles": [
-              "src/styles.css"
-            ]
+            "styles": ["src/styles.css"]
           },
           "configurations": {
             "production": {
@@ -46,6 +44,10 @@
             },
             "demo": {
               "fileReplacements": [
+                {
+                  "replace": "src/app/features/admin/logs/admin-logs.provider.ts",
+                  "with": "src/app/features/admin/logs/admin-logs.provider.demo.ts"
+                },
                 {
                   "replace": "src/app/features/admin/dashboard/admin-stats.provider.ts",
                   "with": "src/app/features/admin/dashboard/admin-stats.provider.demo.ts"

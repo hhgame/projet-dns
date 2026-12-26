@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -9,7 +11,14 @@ import { AuthService } from '../../core/auth/auth.service';
 
 describe('Administration avec simulation de développement', () => {
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes), authProvider] });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes),
+        authProvider,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
   });
 
   it('refuse un mot de passe erroné sans ouvrir de session', async () => {
@@ -54,7 +63,13 @@ describe('Administration avec simulation de développement', () => {
     for (const link of links) {
       await harness.navigateByUrl(link.pathname);
       await harness.fixture.whenStable();
-      expect(page.querySelector('h1')?.textContent).toBe(link.textContent.trim());
+      expect(page.querySelector('h1')?.textContent).toBe(
+        link.pathname === '/admin/logs' ? 'Journaux DNS' : link.textContent.trim(),
+      );
+      if (link.pathname === '/admin/logs') {
+        expect(page.querySelector('app-admin-logs')).not.toBeNull();
+        expect(page.querySelector('app-admin-logs tbody')).toBeNull();
+      }
       expect(link.getAttribute('aria-current')).toBe('page');
     }
 

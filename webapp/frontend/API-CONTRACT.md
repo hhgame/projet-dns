@@ -2,40 +2,41 @@
 
 **État du 26 décembre 2026 · À valider avec le responsable du backend.**
 
-Les cinq premières routes décrivent les échanges attendus par les services Angular. Le dépôt ne contient pas encore le serveur FastAPI ni son schéma OpenAPI. Les codes de succès indiqués sont proposés pour l’intégration. Les exemples sont fictifs.
+Les six premières routes décrivent les échanges attendus par les services Angular. Le dépôt ne contient pas encore le serveur FastAPI ni son schéma OpenAPI. Les codes de succès indiqués sont proposés pour l’intégration. Les exemples sont fictifs.
 
 ## 1. Routes attendues par Angular
 
-| Méthode et chemin       | Appelant                   | Entrée                                  | Succès proposé                                                |
-| ----------------------- | -------------------------- | --------------------------------------- | ------------------------------------------------------------- |
-| `POST /api/auth/login`  | Connexion administrateur   | JSON `username`, `password`             | `200` avec identité et jeton                                  |
-| `POST /api/auth/logout` | Déconnexion administrateur | En-tête `Authorization: Bearer <jeton>` | `204` sans corps                                              |
-| `GET /api/public/stats` | Statistiques globales      | Aucune                                  | `200` avec agrégats ou `204`                                  |
-| `GET /api/me/activity`  | Mon activité               | Aucune, IP déterminée par le serveur    | `200` avec profil, compteurs et historique ou `204`           |
-| `GET /api/admin/stats`  | Tableau de bord            | En-tête `Authorization: Bearer <jeton>` | `200` avec compteurs, série, classements et requêtes ou `204` |
+| Méthode et chemin       | Appelant                   | Entrée                                     | Succès proposé                                                |
+| ----------------------- | -------------------------- | ------------------------------------------ | ------------------------------------------------------------- |
+| `POST /api/auth/login`  | Connexion administrateur   | JSON `username`, `password`                | `200` avec identité et jeton                                  |
+| `POST /api/auth/logout` | Déconnexion administrateur | En-tête `Authorization: Bearer <jeton>`    | `204` sans corps                                              |
+| `GET /api/public/stats` | Statistiques globales      | Aucune                                     | `200` avec agrégats ou `204`                                  |
+| `GET /api/me/activity`  | Mon activité               | Aucune, IP déterminée par le serveur       | `200` avec profil, compteurs et historique ou `204`           |
+| `GET /api/admin/stats`  | Tableau de bord            | En-tête `Authorization: Bearer <jeton>`    | `200` avec compteurs, série, classements et requêtes ou `204` |
+| `GET /api/admin/logs`   | Journaux DNS               | Jeton Bearer, pagination, ordre et filtres | `200` avec `total` et `items` ou `204`                        |
 
-Les cinq URL sont fixes, sans paramètre de chemin ni de requête. Seule la connexion envoie un corps. Les statistiques publiques et l’activité personnelle sont accessibles sans session administrateur. Angular transmet le jeton uniquement pour le tableau de bord et la déconnexion.
+Les six URL n’utilisent aucun paramètre de chemin. Seuls les journaux utilisent des paramètres de requête. Seule la connexion envoie un corps. Les statistiques publiques et l’activité personnelle sont accessibles sans session administrateur. Angular transmet le jeton uniquement pour le tableau de bord, les journaux et la déconnexion.
 
 ### Transport et déploiement
 
 - Les chemins commençant par `/api/` utilisent l’origine du navigateur. Les requêtes et réponses avec un corps utilisent `application/json` en UTF-8. Chaque appel expire côté Angular après 10 secondes.
 - En production, servir le portail en HTTPS et acheminer `/api/` vers FastAPI via Nginx. Convenir de la conservation ou du retrait du préfixe pour éviter une duplication. Les erreurs de l’API doivent conserver leur statut HTTP, sans renvoyer le fichier `index.html` du portail. Voir [l’architecture du dépôt](../../docs/dns-proxy-guide.md).
 - Aucun proxy local n’est déclaré dans [angular.json](angular.json). Un processus FastAPI sur un autre port ne recevra pas automatiquement les appels. Pour l’essai complet, servir la compilation de production derrière le même point d’entrée que FastAPI, ou prévoir un proxy local équivalent.
-- Les trois `GET` utilisent `cache: 'no-store'` dans le client. Prévoir aussi `Cache-Control: no-store` côté serveur pour la session, l’activité personnelle et le tableau de bord. Exclure les mots de passe et les jetons des journaux.
+- Les quatre `GET` utilisent `cache: 'no-store'` dans le client. Prévoir aussi `Cache-Control: no-store` côté serveur pour la session, l’activité personnelle, le tableau de bord et les journaux DNS. Exclure les mots de passe et les jetons des journaux.
 
 ### Choisir le mode de vérification
 
 Commandes à exécuter dans `webapp/frontend`.
 
-| Configuration | Commande                                | Connexion et déconnexion | `/stats` et `/me` | `/admin/dashboard` |
-| ------------- | --------------------------------------- | ------------------------ | ----------------- | ------------------ |
-| `development` | `npm.cmd start`                         | Simulées                 | HTTP              | Simulé             |
-| `demo`        | `npm.cmd start -- --configuration demo` | Simulées                 | Simulées          | Simulé             |
-| `production`  | `npm.cmd run build`                     | HTTP                     | HTTP              | HTTP               |
+| Configuration | Commande                                | Connexion et déconnexion | `/stats` et `/me` | `/admin/dashboard` | `/admin/logs`                        |
+| ------------- | --------------------------------------- | ------------------------ | ----------------- | ------------------ | ------------------------------------ |
+| `development` | `npm.cmd start`                         | Simulées                 | HTTP              | Simulé             | Indisponible avec la session simulée |
+| `demo`        | `npm.cmd start -- --configuration demo` | Simulées                 | Simulées          | Simulé             | Simulés                              |
+| `production`  | `npm.cmd run build`                     | HTTP                     | HTTP              | HTTP               | HTTP                                 |
 
 En développement, une connexion réussie ne valide donc pas FastAPI. Pour déployer, utiliser exclusivement la sortie `dist/frontend/browser` d’une compilation de production. Une erreur HTTP ne déclenche aucun repli sur des données de démonstration.
 
-Les remplacements de fichiers isolent les données fictives dans [le fournisseur d’authentification](src/app/core/auth/auth.provider.development.ts), [le fournisseur du tableau de bord](src/app/features/admin/dashboard/admin-stats.provider.demo.ts), [le service des statistiques publiques](src/app/features/public/stats/public-stats.service.demo.ts) et [le service d’activité](src/app/features/public/my-activity/my-activity.service.demo.ts). Les composants et leurs modèles HTML affichent les valeurs reçues et l’indication du mode actif.
+Les remplacements de fichiers isolent les données fictives dans [le fournisseur d’authentification](src/app/core/auth/auth.provider.development.ts), [le fournisseur du tableau de bord](src/app/features/admin/dashboard/admin-stats.provider.demo.ts), [le fournisseur des journaux](src/app/features/admin/logs/admin-logs.provider.demo.ts), [le service des statistiques publiques](src/app/features/public/stats/public-stats.service.demo.ts) et [le service d’activité](src/app/features/public/my-activity/my-activity.service.demo.ts). Les composants et leurs modèles HTML affichent les valeurs reçues et l’indication du mode actif.
 
 ## 2. Session administrateur
 
@@ -76,9 +77,9 @@ Le client envoie `Authorization: Bearer <access_token>` sans corps. Le serveur d
 
 Angular ferme la session locale immédiatement, même en cas d’erreur réseau. Dans ce cas, la révocation serveur reste à confirmer. Un rechargement ou une expiration locale ne déclenche pas cette requête. Les futurs contrôles d’administration devront vérifier l’autorisation côté serveur à chaque requête, indépendamment des guards Angular. Voir les [recommandations OWASP pour les API REST](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
 
-## 3. Statistiques et activité
+## 3. Statistiques, activité et journaux
 
-### Règles communes
+### Règles communes aux trois réponses statistiques
 
 Les compteurs sont des entiers JSON de 0 à 9 007 199 254 740 991, sans guillemets. `total = allowed + blocked`. Les réponses incohérentes sont rejetées. Le champ `block_rate` est facultatif. S’il est fourni, on propose un pourcentage entre 0 et 100. Angular recalcule toujours le taux à partir des volumes. Si `total` vaut zéro, le taux est indéfini et le serveur peut omettre `block_rate`.
 
@@ -215,6 +216,73 @@ Les quatre tableaux peuvent être vides (`[]`). Angular trie la série par heure
 
 **À valider par rapport au PDF Personne 2.** Ajouter `total_clients`, `total_groups`, `timeline` et `recent_queries` à cette réponse. Le tableau de bord n’exploite pas `total_domains`, `top_allowed` ni `top_reasons`.
 
+### GET /api/admin/logs
+
+[Service HTTP](src/app/features/admin/logs/admin-logs.service.ts) · [Modèles et contrôles](src/app/features/admin/logs/admin-logs.model.ts) · [Page Angular](src/app/features/admin/logs/admin-logs.ts)
+
+Lecture seule, sans corps, avec `Authorization: Bearer <access_token>`. FastAPI vérifie à chaque lecture la validité du jeton et le rôle `ADMIN` avant de calculer le total ou de retourner les entrées. Ne pas exposer les journaux aux routes publiques. Le [schéma PostgreSQL](../../database/migrations/001_initial_schema.sql) attribue au rôle `dns_backend` le droit de lecture sur `query_logs`.
+
+**Paramètres de requête proposés**
+
+| Paramètre    | Valeur transmise                                                                                                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `limit`      | Taille de page, fixée à 10 dans Angular. Prévoir une limite maximale côté serveur.                                                                                              |
+| `offset`     | Nombre de lignes à ignorer après filtrage, à partir de 0.                                                                                                                       |
+| `order`      | `desc` par défaut, `asc` pour les plus anciennes en premier. Trier par `timestamp`, puis par `id` dans le même sens en cas d’égalité.                                           |
+| `ip`         | Facultatif. Fragment littéral d’une adresse IPv4 ou IPv6 dans sa représentation textuelle sans masque.                                                                          |
+| `domain`     | Facultatif. Fragment littéral du domaine.                                                                                                                                       |
+| `group_name` | Facultatif. Fragment littéral du nom de groupe au moment de la requête.                                                                                                         |
+| `action`     | Facultatif. Décision exacte `ALLOWED` ou `BLOCKED`.                                                                                                                             |
+| `from`, `to` | Bornes facultatives ISO 8601 UTC. `from` inclus, `to` exclu. Le navigateur convertit le début du premier jour local et le début du lendemain du dernier jour local sélectionné. |
+
+Angular omet les filtres vides. Les filtres se cumulent avec un ET logique. La recherche de texte ignore la casse. Les caractères `%` et `_` doivent rester littéraux. Le serveur applique les filtres, compte les lignes correspondantes, trie, puis extrait la page. Un changement de filtre ou de tri ramène à la première page. L’actualisation conserve la page et les critères. Éviter de consigner les paramètres contenant des IP ou des domaines dans les journaux HTTP.
+
+Exemple de lecture filtrée pour une journée UTC avec deux résultats.
+
+```http
+GET /api/admin/logs?limit=10&offset=0&order=desc&group_name=Personnel&from=2026-12-26T00:00:00.000Z&to=2026-12-27T00:00:00.000Z
+Authorization: Bearer <access_token>
+```
+
+**Réponse proposée · 200 OK**
+
+```json
+{
+  "total": 2,
+  "items": [
+    {
+      "id": 42,
+      "timestamp": "2026-12-26T10:13:52Z",
+      "client_ip": "192.0.2.17",
+      "domain": "publicite.example",
+      "qtype": "A",
+      "group_name": "Personnel",
+      "action": "BLOCKED",
+      "reason": "blacklist:Publicités",
+      "matched_list_name": "Publicités"
+    },
+    {
+      "id": 41,
+      "timestamp": "2026-12-26T10:12:53Z",
+      "client_ip": "2001:db8::17",
+      "domain": "cours.example",
+      "qtype": "AAAA",
+      "group_name": "Personnel",
+      "action": "ALLOWED",
+      "reason": "allowed",
+      "matched_list_name": null
+    }
+  ]
+}
+```
+
+- `total` désigne le nombre de correspondances sur toutes les pages. `items` contient exactement les lignes de la page, au plus `limit`. Utiliser le même instantané pour le calcul du total et la lecture. Sans résultat, préférer `{"total":0,"items":[]}`. Une réponse `204` sans corps est aussi traitée comme vide. Si une page au-delà de la première disparaît, Angular redemande une fois la première page.
+- Les neuf champs de chaque entrée sont obligatoires. `id` est un entier positif unique représentable exactement en JavaScript. Les autres champs sont des chaînes non vides, sauf `reason` qui peut être vide et `matched_list_name` qui peut être nul. Le nom de groupe et la liste proviennent des valeurs historiques de [la requête enregistrée par le proxy](../../dns-proxy/db.py).
+- Pour une décision `ALLOWED`, Angular affiche « — » comme liste de blocage, même en présence d’une exception ou d’une liste blanche. Pour `BLOCKED`, il affiche `matched_list_name` ou, en l’absence de nom, « Hors liste blanche » pour `whitelist:not-allowed` et « Non renseignée » pour les autres motifs.
+- **Écart avec le PDF Personne 2.** Le tableau brut et la limite de 200 lignes sont remplacés par une réponse paginée. Le filtre `reason` envisagé dans le PDF n’est pas envoyé. Le nom de la liste est fourni séparément.
+
+**Export CSV local.** Le [générateur CSV](src/app/features/admin/logs/logs-csv.ts) reprend les huit colonnes visibles, en séparant date et heure locales. Il exporte uniquement la page courante dans son ordre d’affichage, sans requête supplémentaire, identifiant interne, motif brut ou jeton. L’export utilise UTF-8 avec BOM, des points-virgules et des champs entre guillemets. Les guillemets internes sont doublés, les contrôles et sauts de ligne remplacés par des espaces et les débuts de formule neutralisés par une apostrophe. Tenir compte des [limites de ces protections dans les tableurs décrites par OWASP](https://owasp.org/www-community/attacks/CSV_Injection), en particulier après réenregistrement. Le fichier contient des IP et des domaines et doit rester réservé aux administrateurs.
+
 ## 4. Erreurs et comportement attendu
 
 L’interface exploite le statut HTTP. Elle n’affiche pas le détail brut du serveur. Pour les erreurs métier, on propose un objet JSON avec un message générique, par exemple pour `401`.
@@ -225,21 +293,21 @@ L’interface exploite le statut HTTP. Elle n’affiche pas le détail brut du s
 }
 ```
 
-| Situation                                                                 | Comportement côté Angular                                                                                                                                        |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `401` ou `403` à la connexion                                             | Même message de refus. Aucune session ouverte.                                                                                                                   |
-| `429` à la connexion                                                      | Invitation à patienter. Le client ne lit pas encore `Retry-After`.                                                                                               |
-| `422` de validation, `5xx`, délai dépassé ou erreur réseau à la connexion | Service indisponible. Éviter de renvoyer les valeurs sensibles dans les [erreurs de validation FastAPI](https://fastapi.tiangolo.com/tutorial/handling-errors/). |
-| Échec de lecture ou données invalides sur `/stats`                        | Message et nouvelle tentative possible. Les derniers agrégats valides restent visibles en cas d’échec de l’actualisation.                                        |
-| Échec de lecture ou données invalides sur `/me`                           | Message et nouvelle tentative possible. L’activité précédente est retirée de l’écran.                                                                            |
-| `401` sur `/api/admin/stats`                                              | Effacement de la session et retour à la connexion, sans appel de déconnexion.                                                                                    |
-| `403` sur `/api/admin/stats`                                              | Retrait des données et message de droits insuffisants.                                                                                                           |
-| Autre échec ou réponse invalide sur `/api/admin/stats`                    | Retrait des données et possibilité de réessayer.                                                                                                                 |
-| Échec de déconnexion                                                      | Session locale effacée. Le client ne confirme pas la révocation distante.                                                                                        |
+| Situation                                                                   | Comportement côté Angular                                                                                                                                        |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `401` ou `403` à la connexion                                               | Même message de refus. Aucune session ouverte.                                                                                                                   |
+| `429` à la connexion                                                        | Invitation à patienter. Le client ne lit pas encore `Retry-After`.                                                                                               |
+| `422` de validation, `5xx`, délai dépassé ou erreur réseau à la connexion   | Service indisponible. Éviter de renvoyer les valeurs sensibles dans les [erreurs de validation FastAPI](https://fastapi.tiangolo.com/tutorial/handling-errors/). |
+| Échec de lecture ou données invalides sur `/stats`                          | Message et nouvelle tentative possible. Les derniers agrégats valides restent visibles en cas d’échec de l’actualisation.                                        |
+| Échec de lecture ou données invalides sur `/me`                             | Message et nouvelle tentative possible. L’activité précédente est retirée de l’écran.                                                                            |
+| `401` sur `/api/admin/stats` ou `/api/admin/logs`                           | Effacement de la session et retour à la connexion, sans appel de déconnexion.                                                                                    |
+| `403` sur `/api/admin/stats` ou `/api/admin/logs`                           | Retrait des données et message de droits insuffisants.                                                                                                           |
+| Autre échec ou réponse invalide sur `/api/admin/stats` ou `/api/admin/logs` | Retrait des données et possibilité de réessayer.                                                                                                                 |
+| Échec de déconnexion                                                        | Session locale effacée. Le client ne confirme pas la révocation distante.                                                                                        |
 
 ## 5. Pistes du PDF Personne 2 à arbitrer séparément
 
-**Ces deux routes ne sont appelées par aucun service Angular actuel.** Les formats ci-dessous servent à la discussion. Les données détaillées d’administration nécessitent un jeton Bearer et un contrôle serveur du rôle `ADMIN`.
+**La route de renouvellement ci-dessous n’est appelée par aucun service Angular actuel.**
 
 ### POST /api/auth/refresh
 
@@ -254,35 +322,17 @@ Le PDF envisage un cookie de renouvellement, un corps JSON `{}` et une réponse 
 
 Cette piste nécessite une décision explicite sur le cookie, sa révocation, la protection des requêtes et la restauration de session. Pour réutiliser le service actuel, harmoniser la réponse avec les cinq champs de connexion. Aucune dépendance à cette route pour le premier raccordement.
 
-### GET /api/admin/logs
-
-Sans corps. Le PDF prévoit `limit=200` et cinq paramètres de requête facultatifs, `ip`, `domain`, `action` (`ALLOWED` ou `BLOCKED`), `reason` et `group_name`. Omettre les filtres vides. Confirmer limites, tri et pagination. Exemple de réponse `200` sous forme de tableau.
-
-```json
-[
-  {
-    "id": 42,
-    "timestamp": "2026-12-26T10:13:52Z",
-    "client_ip": "192.0.2.17",
-    "domain": "publicite.example",
-    "qtype": "A",
-    "action": "BLOCKED",
-    "reason": "blacklist:Publicite",
-    "group_name": "Personnel"
-  }
-]
-```
-
 Les [routes de navigation administrateur](src/app/features/admin/admin.routes.ts) ne définissent aucun contrat HTTP. Les chemins, méthodes et schémas de gestion des listes, domaines, imports, exceptions, groupes et clients restent à concevoir. Le [schéma PostgreSQL](../../database/migrations/001_initial_schema.sql) fournit des noms et des contraintes, sans fixer cette interface.
 
 ## 6. Décisions avant le premier essai FastAPI
 
-- [ ] **Routage** — fixer le préfixe transmis à FastAPI, les chemins sans barre finale et le point d’entrée local pour tester les cinq routes ensemble.
+- [ ] **Routage** — fixer le préfixe transmis à FastAPI, les chemins sans barre finale et le point d’entrée local pour tester les six routes ensemble.
 - [ ] **Authentification** — confirmer JSON, limites de saisie, rôle `ADMIN`, cinq champs de réponse, durée du jeton, révocation, limitation des tentatives et traitement des erreurs `401`, `403`, `422` et `429`.
 - [ ] **Statistiques** — fixer la période, le fuseau, le sens des deux compteurs de filtrage et la convention de `block_rate`. Valider le schéma public sans donnée individuelle.
 - [ ] **Activité** — vérifier la correspondance HTTP/DNS pour IPv4 et IPv6, les mandataires de confiance, les IP partagées, le groupe par défaut, le volume d’historique et la distinction entre absence de données et accès refusé.
 - [ ] **Tableau de bord** — valider la fenêtre glissante de 24 heures, les tranches horaires, la définition des compteurs de configuration et la limite de cinq lignes par tableau. Vérifier les refus `401` et `403`.
-- [ ] **Recette commune** — comparer ces exemples au schéma OpenAPI du backend. Tester une connexion suivie de la lecture du tableau de bord puis d’une déconnexion, les trois lectures vides, une panne, puis deux clients distincts dont les journaux ne doivent jamais être mélangés.
+- [ ] **Journaux** — confirmer le format paginé, les filtres partiels, les bornes UTC, le tri stable, le nom historique de la liste et les contrôles du rôle. Vérifier la pagination pendant les insertions et la purge des entrées.
+- [ ] **Recette commune** — comparer ces exemples au schéma OpenAPI du backend. Tester une connexion suivie de la lecture du tableau de bord puis d’une déconnexion, les quatre lectures vides, une panne, puis deux clients distincts dont les journaux ne doivent jamais être mélangés.
 
 ## 7. Vérifications reproductibles
 
@@ -293,4 +343,4 @@ npm.cmd test -- --watch=false
 npm.cmd run build -- --configuration production
 ```
 
-Les tests avec `HttpTestingController` examinent les méthodes, les URL et le traitement des réponses dans [le service d’authentification](src/app/core/auth/auth.service.spec.ts), [la connexion](src/app/features/public/login/login.spec.ts), [les statistiques](src/app/features/public/stats/stats.spec.ts), [le tableau de bord](src/app/features/admin/dashboard/dashboard.spec.ts) et [l’activité](src/app/features/public/my-activity/my-activity.spec.ts). Ils simulent les réponses HTTP. L’isolation des données par FastAPI, le routage via Nginx et la révocation effective des jetons restent à vérifier avec le backend.
+Les tests avec `HttpTestingController` examinent les méthodes, les URL et le traitement des réponses dans [le service d’authentification](src/app/core/auth/auth.service.spec.ts), [la connexion](src/app/features/public/login/login.spec.ts), [les statistiques](src/app/features/public/stats/stats.spec.ts), [le tableau de bord](src/app/features/admin/dashboard/dashboard.spec.ts), [les journaux](src/app/features/admin/logs/admin-logs.spec.ts) et [l’activité](src/app/features/public/my-activity/my-activity.spec.ts). Ils simulent les réponses HTTP. L’isolation des données par FastAPI, le routage via Nginx et la révocation effective des jetons restent à vérifier avec le backend.

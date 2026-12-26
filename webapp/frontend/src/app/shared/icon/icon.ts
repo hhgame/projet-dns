@@ -1,6 +1,9 @@
 import { Component, input } from '@angular/core';
 
 const paths = {
+  download: 'M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
+  sort: 'M5 4v16m-3-3 3 3 3-3M10 5h11M10 10h8M10 15h5',
+  reset: 'M3 4v6h6M3 10a9 9 0 1 1 2 8',
   refresh: 'M20 5v5h-5M4 19v-5h5M4 9a8.3 8.3 0 0 1 16 1M20 15a8.3 8.3 0 0 1-16-1',
   allowed: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M7.5 12l3 3 6-6',
   blocked: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M5 5l14 14',

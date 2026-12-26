@@ -3,6 +3,7 @@ import { ActivatedRoute, Routes } from '@angular/router';
 import { AdminLayout, adminSections } from './admin-layout';
 import { adminStatsProvider } from './dashboard/admin-stats.provider';
 import { Dashboard } from './dashboard/dashboard';
+import { adminLogsProvider } from './logs/admin-logs.provider';
 
 @Component({
   selector: 'app-admin-placeholder',
@@ -18,11 +19,20 @@ export const adminRoutes: Routes = [
     component: AdminLayout,
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
-      ...adminSections.map(({ path, title }) =>
-        path === 'dashboard'
-          ? { path, title, component: Dashboard, providers: [adminStatsProvider] }
-          : { path, title, component: AdminPlaceholder },
-      ),
+      ...adminSections.map(({ path, title }) => {
+        if (path === 'dashboard') {
+          return { path, title, component: Dashboard, providers: [adminStatsProvider] };
+        }
+        if (path === 'logs') {
+          return {
+            path,
+            title: 'Journaux DNS',
+            providers: [adminLogsProvider],
+            loadComponent: () => import('./logs/admin-logs').then((m) => m.AdminLogs),
+          };
+        }
+        return { path, title, component: AdminPlaceholder };
+      }),
     ],
   },
 ];
