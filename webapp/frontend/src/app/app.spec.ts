@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { App } from './app';
@@ -12,7 +14,12 @@ describe('Portail public', () => {
   beforeEach(async () => {
     TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter(routes), authProvider],
+      providers: [
+        provideRouter(routes),
+        authProvider,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
     });
     fixture = TestBed.createComponent(App);
     page = fixture.nativeElement;
@@ -50,11 +57,17 @@ describe('Portail public', () => {
   it.each([
     ['/stats', 'Statistiques globales'],
     ['/me', 'Mon activité'],
-  ])('affiche la page provisoire %s et indique le lien actif', async (path, title) => {
+  ])('affiche la page publique %s et indique le lien actif', async (path, title) => {
     await navigate(path + '?test=1');
     expect(document.title).toBe(title + ' | Vigie DNS');
     expect(page.querySelector('main h1')?.textContent).toBe(title);
-    expect(page.querySelector('main')?.textContent).toContain('Page en préparation');
+    if (path === '/stats') {
+      TestBed.inject(HttpTestingController).expectOne('/api/public/stats').flush(null);
+      fixture.detectChanges();
+      expect(page.querySelector('main')?.textContent).toContain('Aucune donnée');
+    } else {
+      expect(page.querySelector('main')?.textContent).toContain('Page en préparation');
+    }
     expect(page.querySelectorAll('nav [aria-current="page"]')).toHaveLength(1);
     expect(page.querySelector('nav [aria-current="page"]')?.getAttribute('href')).toBe(path);
     expect(document.activeElement).toBe(page.querySelector('main'));
