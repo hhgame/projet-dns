@@ -1,196 +1,218 @@
-<header>
-  <div>
-    <h1>Listes de filtrage</h1>
-    <p class="meta">
-      @if (demo) {
-        <span>Démonstration</span>
-      }
-      @if (!loadError() && !loading()) {
-        <span
-          >{{ count(activeCount()) }}
-          {{ activeCount() === 1 ? 'liste active' : 'listes actives' }} sur
-          {{ count(lists().length) }}</span
-        >
-      }
-    </p>
-  </div>
-  <div class="actions">
-    <button
-      class="icon-button"
-      type="button"
-      aria-label="Thème sombre"
-      [attr.aria-pressed]="dark()"
-      (click)="dark.set(!dark())"
-      [title]="dark() ? 'Passer au thème clair' : 'Passer au thème sombre'"
-    >
-      <app-icon [name]="dark() ? 'sun' : 'moon'" />
-    </button>
-    <button
-      class="icon-button"
-      type="button"
-      title="Actualiser les listes"
-      aria-label="Actualiser les listes"
-      [disabled]="loading() || saving()"
-      (click)="load()"
-    >
-      <app-icon name="refresh" />
-    </button>
-    <button
-      type="button"
-      class="primary"
-      [disabled]="loading() || saving() || !!loadError()"
-      (click)="show({ kind: 'create', item: null })"
-    >
-      <app-icon name="plus" />Nouvelle liste
-    </button>
-  </div>
-</header>
-
-@if (!dialog() && actionError()) {
-  <p class="surface message" role="alert"><app-icon name="info" />{{ actionError() }}</p>
-}
-@if (notice()) {
-  <p class="notice" role="status"><app-icon name="allowed" />{{ notice() }}</p>
-}
-
-<section class="surface" aria-label="Listes de filtrage">
-  @if (loading()) {
-    <p class="message" role="status">Chargement des listes…</p>
-  } @else if (loadError()) {
-    <div class="message" role="alert">
-      <span>{{ loadError() }}</span>
-      <button class="action" type="button" (click)="load()">Réessayer</button>
+@if (selected(); as list) {
+  <app-list-domains
+    [list]="list"
+    (changed)="syncList($event)"
+    (back)="selectList(null)"
+    (denied)="accessDenied($event)"
+  />
+} @else {
+  <header>
+    <div>
+      <h1 tabindex="-1">Listes de filtrage</h1>
+      <p class="meta">
+        @if (demo) {
+          <span>Démonstration</span>
+        }
+        @if (!loadError() && !loading()) {
+          <span
+            >{{ count(activeCount()) }}
+            {{ activeCount() === 1 ? 'liste active' : 'listes actives' }} sur
+            {{ count(lists().length) }}</span
+          >
+        }
+      </p>
     </div>
-  } @else if (!lists().length) {
-    <p class="message" role="status">Aucune liste de filtrage pour le moment.</p>
-  } @else {
-    <div class="filters" role="search" aria-label="Filtrer les listes">
-      <label class="search">
-        <app-icon name="magnify" />
-        <input
-          type="search"
-          #query
-          placeholder="Nom ou provenance"
-          aria-label="Rechercher par nom ou provenance"
-          autocomplete="off"
-          spellcheck="false"
-          [value]="search()"
-          (input)="search.set(query.value)"
-        />
-      </label>
-      <select
-        #typeFilter
-        aria-label="Filtrer par type"
-        [value]="type()"
-        (change)="type.set(typeFilter.value)"
+    <div class="actions">
+      <button
+        class="icon-button"
+        type="button"
+        aria-label="Thème sombre"
+        [attr.aria-pressed]="dark()"
+        (click)="dark.set(!dark())"
+        [title]="dark() ? 'Passer au thème clair' : 'Passer au thème sombre'"
       >
-        <option value="">Tous les types</option>
-        <option value="blacklist">Blacklist</option>
-        <option value="whitelist">Whitelist</option>
-      </select>
-      <select
-        #statusFilter
-        aria-label="Filtrer par état"
-        [value]="status()"
-        (change)="status.set(statusFilter.value)"
+        <app-icon [name]="dark() ? 'sun' : 'moon'" />
+      </button>
+      <button
+        class="icon-button"
+        type="button"
+        title="Actualiser les listes"
+        aria-label="Actualiser les listes"
+        [disabled]="loading() || saving()"
+        (click)="load()"
       >
-        <option value="">Tous les états</option>
-        <option value="enabled">Actives</option>
-        <option value="disabled">Inactives</option>
-      </select>
-      <button type="button" class="action" (click)="clearFilters()">
-        <app-icon name="reset" />Réinitialiser
+        <app-icon name="refresh" />
+      </button>
+      <button
+        type="button"
+        class="primary"
+        [disabled]="loading() || saving() || !!loadError()"
+        (click)="show({ kind: 'create', item: null })"
+      >
+        <app-icon name="plus" />Nouvelle liste
       </button>
     </div>
-    @if (visible().length) {
-      <table aria-label="Listes de filtrage" [attr.aria-busy]="saving()">
-        <thead>
-          <tr>
-            <th scope="col">Nom de la liste</th>
-            <th scope="col">Type</th>
-            <th scope="col">Provenance</th>
-            <th scope="col">Domaines</th>
-            <th scope="col">État</th>
-            <th scope="col">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (item of visible(); track item.id) {
-            <tr>
-              <th scope="row">{{ item.name }}</th>
-              <td class="type">
-                <span [class.allow]="item.list_type === 'whitelist'">
-                  <app-icon [name]="item.list_type === 'whitelist' ? 'allowed' : 'blocked'" />
-                  {{ item.list_type === 'whitelist' ? 'Whitelist' : 'Blacklist' }}
-                </span>
-              </td>
-              <td class="source">
-                <span
-                  ><app-icon [name]="item.source_type === 'local' ? 'local' : 'globe'" />
-                  @if (item.source_type === 'remote') {
-                    <span class="sr-only">Distante</span>
-                  }
-                  {{ source(item) }}
-                </span>
-              </td>
-              <td class="domains">
-                {{ count(item.domain_count) }}
-                <span>{{ item.domain_count === 1 ? 'domaine' : 'domaines' }}</span>
-              </td>
-              <td class="state">
-                <button
-                  type="button"
-                  role="switch"
-                  [attr.aria-checked]="item.enabled"
-                  [attr.aria-label]="'Activation de la liste ' + item.name"
-                  [disabled]="saving()"
-                  [title]="item.enabled ? 'Désactiver la liste' : 'Activer la liste'"
-                  (click)="toggle(item)"
-                >
-                  <span class="track" aria-hidden="true"></span
-                  >{{ item.enabled ? 'Active' : 'Inactive' }}
-                </button>
-              </td>
-              <td class="tools">
-                <button
-                  class="icon-button edit"
-                  type="button"
-                  [attr.aria-label]="'Modifier la liste ' + item.name"
-                  title="Modifier"
-                  [disabled]="saving()"
-                  (click)="show({ kind: 'edit', item })"
-                >
-                  <app-icon name="edit" />
-                </button>
-                <button
-                  class="icon-button delete"
-                  type="button"
-                  [attr.aria-label]="'Supprimer la liste ' + item.name"
-                  title="Supprimer"
-                  [disabled]="saving()"
-                  (click)="show({ kind: 'delete', item })"
-                >
-                  <app-icon name="trash" />
-                </button>
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    } @else {
-      <p class="message" role="status">Aucune liste ne correspond à ces filtres.</p>
-    }
-  }
-</section>
+  </header>
 
-@if (dialog(); as state) {
-  <app-list-dialog
-    [state]="state"
-    [lists]="lists()"
-    [busy]="saving()"
-    [error]="actionError()"
-    (dismissed)="show(null)"
-    (saved)="save($event)"
-    (confirmed)="remove()"
-  />
+  @if (!dialog() && actionError()) {
+    <p class="surface message" role="alert"><app-icon name="info" />{{ actionError() }}</p>
+  }
+  @if (notice()) {
+    <p class="notice" role="status"><app-icon name="allowed" />{{ notice() }}</p>
+  }
+
+  <section class="surface" aria-label="Listes de filtrage">
+    @if (loading()) {
+      <p class="message" role="status">Chargement des listes…</p>
+    } @else if (loadError()) {
+      <div class="message" role="alert">
+        <span>{{ loadError() }}</span>
+        <button class="action" type="button" (click)="load()">Réessayer</button>
+      </div>
+    } @else if (!lists().length) {
+      <p class="message" role="status">Aucune liste de filtrage pour le moment.</p>
+    } @else {
+      <div class="filters" role="search" aria-label="Filtrer les listes">
+        <label class="search">
+          <app-icon name="magnify" />
+          <input
+            type="search"
+            #query
+            placeholder="Nom ou provenance"
+            aria-label="Rechercher par nom ou provenance"
+            autocomplete="off"
+            spellcheck="false"
+            [value]="search()"
+            (input)="search.set(query.value)"
+          />
+        </label>
+        <select
+          #typeFilter
+          aria-label="Filtrer par type"
+          [value]="type()"
+          (change)="type.set(typeFilter.value)"
+        >
+          <option value="">Tous les types</option>
+          <option value="blacklist">Blacklist</option>
+          <option value="whitelist">Whitelist</option>
+        </select>
+        <select
+          #statusFilter
+          aria-label="Filtrer par état"
+          [value]="status()"
+          (change)="status.set(statusFilter.value)"
+        >
+          <option value="">Tous les états</option>
+          <option value="enabled">Actives</option>
+          <option value="disabled">Inactives</option>
+        </select>
+        <button type="button" class="action" (click)="clearFilters()">
+          <app-icon name="reset" />Réinitialiser
+        </button>
+      </div>
+      @if (visible().length) {
+        <table aria-label="Listes de filtrage" [attr.aria-busy]="saving()">
+          <thead>
+            <tr>
+              <th scope="col">Nom de la liste</th>
+              <th scope="col">Type</th>
+              <th scope="col">Provenance</th>
+              <th scope="col">Domaines</th>
+              <th scope="col">État</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of visible(); track item.id) {
+              <tr>
+                <th scope="row">{{ item.name }}</th>
+                <td class="type">
+                  <span [class.allow]="item.list_type === 'whitelist'">
+                    <app-icon [name]="item.list_type === 'whitelist' ? 'allowed' : 'blocked'" />
+                    {{ item.list_type === 'whitelist' ? 'Whitelist' : 'Blacklist' }}
+                  </span>
+                </td>
+                <td class="source">
+                  <span
+                    ><app-icon [name]="item.source_type === 'local' ? 'local' : 'globe'" />
+                    @if (item.source_type === 'remote') {
+                      <span class="sr-only">Distante</span>
+                    }
+                    {{ source(item) }}
+                  </span>
+                </td>
+                <td class="domains">
+                  <button
+                    class="open-domains"
+                    type="button"
+                    [id]="'domains-' + item.id"
+                    [disabled]="saving()"
+                    [attr.aria-label]="
+                      'Gérer les domaines de ' + item.name + ' (' + count(item.domain_count) + ')'
+                    "
+                    title="Gérer les domaines"
+                    (click)="selectList(item)"
+                  >
+                    {{ count(item.domain_count) }}
+                    <span>{{ item.domain_count === 1 ? 'domaine' : 'domaines' }}</span>
+                    <app-icon name="arrow" />
+                  </button>
+                </td>
+                <td class="state">
+                  <button
+                    type="button"
+                    role="switch"
+                    [attr.aria-checked]="item.enabled"
+                    [attr.aria-label]="'Activation de la liste ' + item.name"
+                    [disabled]="saving()"
+                    [title]="item.enabled ? 'Désactiver la liste' : 'Activer la liste'"
+                    (click)="toggle(item)"
+                  >
+                    <span class="track" aria-hidden="true"></span
+                    >{{ item.enabled ? 'Active' : 'Inactive' }}
+                  </button>
+                </td>
+                <td class="tools">
+                  <button
+                    class="icon-button edit"
+                    type="button"
+                    [attr.aria-label]="'Modifier la liste ' + item.name"
+                    title="Modifier"
+                    [disabled]="saving()"
+                    (click)="show({ kind: 'edit', item })"
+                  >
+                    <app-icon name="edit" />
+                  </button>
+                  <button
+                    class="icon-button delete"
+                    type="button"
+                    [attr.aria-label]="'Supprimer la liste ' + item.name"
+                    title="Supprimer"
+                    [disabled]="saving()"
+                    (click)="show({ kind: 'delete', item })"
+                  >
+                    <app-icon name="trash" />
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <p class="message" role="status">Aucune liste ne correspond à ces filtres.</p>
+      }
+    }
+  </section>
+
+  @if (dialog(); as state) {
+    <app-list-dialog
+      [state]="state"
+      [lists]="lists()"
+      [busy]="saving()"
+      [error]="actionError()"
+      (dismissed)="show(null)"
+      (saved)="save($event)"
+      (confirmed)="remove()"
+    />
+  }
 }

@@ -1,9 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { effect, inject, Injectable, Provider } from '@angular/core';
-import { map, timer } from 'rxjs';
+import { defer, map, switchMap, timer } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { DnsList, ListChange, ListFields } from './admin-lists.model';
 import { AdminListsService } from './admin-lists.service';
+import { DemoDomains, demoPreview, parseDomains } from './domains/domains.demo';
 
 // Données en mémoire, exclusivement dans la compilation demo.
 const examples: readonly DnsList[] = [
@@ -103,6 +104,7 @@ const examples: readonly DnsList[] = [
 export class DemoAdminListsService extends AdminListsService {
   readonly demo = true;
   private readonly auth = inject(AuthService);
+  private domains = new DemoDomains();
   private items = [...examples];
   private nextId = examples.length + 1;
 
@@ -112,6 +114,7 @@ export class DemoAdminListsService extends AdminListsService {
     effect(() => {
       if (!this.auth.username()) {
         this.items = [...examples];
+        this.domains = new DemoDomains();
         this.nextId = examples.length + 1;
       }
     });
@@ -143,7 +146,50 @@ export class DemoAdminListsService extends AdminListsService {
   remove(id: number) {
     return this.run(() => {
       this.items.splice(this.indexOf(id), 1);
+      this.domains.forget(id);
     });
+  }
+
+  getDomains(id: number, search: string, offset: number) {
+    return this.run(() => this.domains.page(this.items[this.indexOf(id)], search, offset));
+  }
+
+  addDomain(id: number, domain: string) {
+    return this.run(() => this.changeDomains(id, (item) => this.domains.add(item, domain)));
+  }
+
+  removeDomain(id: number, domainId: number) {
+    return this.run(() => this.changeDomains(id, (item) => this.domains.remove(item, domainId)));
+  }
+
+  previewImport(list: DnsList, file: File) {
+    return this.parse(file).pipe(
+      switchMap((parsed) => this.run(() => demoPreview(parsed, this.items[this.indexOf(list.id)]))),
+    );
+  }
+
+  replaceDomains(list: DnsList, file: File, groupId: number) {
+    return this.parse(file).pipe(
+      switchMap((parsed) =>
+        this.run(() =>
+          this.changeDomains(list.id, (item) => {
+            if (item.list_type !== list.list_type) throw new HttpErrorResponse({ status: 409 });
+            return this.domains.replace(item, parsed, groupId);
+          }),
+        ),
+      ),
+    );
+  }
+
+  private parse(file: File) {
+    return defer(() => file.arrayBuffer()).pipe(map(parseDomains));
+  }
+
+  private changeDomains(id: number, change: (item: DnsList) => DnsList) {
+    const index = this.indexOf(id);
+    const updated = change(this.items[index]);
+    this.items[index] = updated;
+    return updated;
   }
 
   private run<T>(operation: () => T) {

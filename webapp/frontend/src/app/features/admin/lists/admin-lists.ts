@@ -1,5 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  OnInit,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize, Observable } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -7,11 +17,12 @@ import { Theme } from '../../../core/theme';
 import { Icon } from '../../../shared/icon/icon';
 import { DnsList, ListChange, ListFields, remoteUrl } from './admin-lists.model';
 import { AdminListsService, LocalSessionError } from './admin-lists.service';
+import { ListDomains } from './domains/list-domains';
 import { ListDialog, ListDialogState } from './list-dialog';
 
 @Component({
   selector: 'app-admin-lists',
-  imports: [Icon, ListDialog],
+  imports: [Icon, ListDialog, ListDomains],
   templateUrl: './admin-lists.html',
   styleUrls: ['./admin-lists.css', './lists-table.css'],
 })
@@ -19,6 +30,9 @@ export class AdminLists implements OnInit {
   private readonly service = inject(AdminListsService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  protected readonly selected = signal<DnsList | null>(null);
   protected readonly demo = this.service.demo;
   protected readonly dark = inject(Theme).darkMode;
   protected readonly lists = signal<readonly DnsList[]>([]);
@@ -72,6 +86,32 @@ export class AdminLists implements OnInit {
         next: (items) => this.lists.set(items),
         error: (error: unknown) => this.handleError(error, true),
       });
+  }
+
+  protected selectList(item: DnsList | null): void {
+    const previousId = this.selected()?.id;
+    this.selected.set(item);
+    this.notice.set('');
+    this.actionError.set('');
+    afterNextRender(
+      () => {
+        const root = this.host.nativeElement;
+        const target = item ? null : root.querySelector<HTMLElement>('#domains-' + previousId);
+        (target ?? root.querySelector<HTMLElement>('h1'))?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  protected syncList(updated: DnsList): void {
+    this.selected.set(updated);
+    this.lists.update((items) => items.map((item) => (item.id === updated.id ? updated : item)));
+    if (!this.visible().some((item) => item.id === updated.id)) this.clearFilters();
+  }
+
+  protected accessDenied(error: HttpErrorResponse): void {
+    this.selected.set(null);
+    this.handleError(error, true);
   }
 
   protected clearFilters(): void {

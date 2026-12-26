@@ -52,6 +52,19 @@ thead th:last-child {
 tbody tr:hover {
   background: color-mix(in srgb, var(--section) 32%, transparent);
 }
+.open-domains {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  color: var(--accent);
+  font-weight: 600;
+}
+.open-domains:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
 .domains span {
   display: none;
 }

@@ -2,31 +2,36 @@
 
 **État du 26 décembre 2026 · À valider avec le responsable du backend.**
 
-Les dix premières opérations décrivent les échanges attendus par les services Angular. Le dépôt ne contient pas encore le serveur FastAPI ni son schéma OpenAPI. Les codes de succès indiqués sont proposés pour l’intégration. Les exemples sont fictifs.
+Les quinze opérations décrivent les échanges attendus par les services Angular. Le dépôt ne contient pas encore le serveur FastAPI ni son schéma OpenAPI. Les codes de succès indiqués sont proposés pour l’intégration. Les exemples sont fictifs.
 
 ## 1. Routes attendues par Angular
 
-| Méthode et chemin              | Appelant                   | Entrée                                     | Succès proposé                                                |
-| ------------------------------ | -------------------------- | ------------------------------------------ | ------------------------------------------------------------- |
-| `POST /api/auth/login`         | Connexion administrateur   | JSON `username`, `password`                | `200` avec identité et jeton                                  |
-| `POST /api/auth/logout`        | Déconnexion administrateur | En-tête `Authorization: Bearer <jeton>`    | `204` sans corps                                              |
-| `GET /api/public/stats`        | Statistiques globales      | Aucune                                     | `200` avec agrégats ou `204`                                  |
-| `GET /api/me/activity`         | Mon activité               | Aucune, IP déterminée par le serveur       | `200` avec profil, compteurs et historique ou `204`           |
-| `GET /api/admin/stats`         | Tableau de bord            | En-tête `Authorization: Bearer <jeton>`    | `200` avec compteurs, série, classements et requêtes ou `204` |
-| `GET /api/admin/logs`          | Journaux DNS               | Jeton Bearer, pagination, ordre et filtres | `200` avec `total` et `items` ou `204`                        |
-| `GET /api/admin/lists`         | Listes de filtrage         | Jeton Bearer                               | `200` avec un tableau de listes                               |
-| `POST /api/admin/lists`        | Création d’une liste       | Jeton Bearer et JSON                       | `201` avec la liste créée                                     |
-| `PATCH /api/admin/lists/{id}`  | Modification ou activation | Jeton Bearer, identifiant et JSON          | `200` avec la liste mise à jour                               |
-| `DELETE /api/admin/lists/{id}` | Suppression d’une liste    | Jeton Bearer et identifiant                | `204` sans corps                                              |
+| Méthode et chemin                                  | Appelant                   | Entrée                                              | Succès proposé                                                |
+| -------------------------------------------------- | -------------------------- | --------------------------------------------------- | ------------------------------------------------------------- |
+| `POST /api/auth/login`                             | Connexion administrateur   | JSON `username`, `password`                         | `200` avec identité et jeton                                  |
+| `POST /api/auth/logout`                            | Déconnexion administrateur | En-tête `Authorization: Bearer <jeton>`             | `204` sans corps                                              |
+| `GET /api/public/stats`                            | Statistiques globales      | Aucune                                              | `200` avec agrégats ou `204`                                  |
+| `GET /api/me/activity`                             | Mon activité               | Aucune, IP déterminée par le serveur                | `200` avec profil, compteurs et historique ou `204`           |
+| `GET /api/admin/stats`                             | Tableau de bord            | En-tête `Authorization: Bearer <jeton>`             | `200` avec compteurs, série, classements et requêtes ou `204` |
+| `GET /api/admin/logs`                              | Journaux DNS               | Jeton Bearer, pagination, ordre et filtres          | `200` avec `total` et `items` ou `204`                        |
+| `GET /api/admin/lists`                             | Listes de filtrage         | Jeton Bearer                                        | `200` avec un tableau de listes                               |
+| `POST /api/admin/lists`                            | Création d’une liste       | Jeton Bearer et JSON                                | `201` avec la liste créée                                     |
+| `PATCH /api/admin/lists/{id}`                      | Modification ou activation | Jeton Bearer, identifiant et JSON                   | `200` avec la liste mise à jour                               |
+| `DELETE /api/admin/lists/{id}`                     | Suppression d’une liste    | Jeton Bearer et identifiant                         | `204` sans corps                                              |
+| `GET /api/admin/lists/{id}/domains`                | Domaines de la liste       | Jeton Bearer, `q`, `offset`, `limit`                | `200` avec `total` et `items`                                 |
+| `POST /api/admin/lists/{id}/domains`               | Ajout d’un domaine         | Jeton Bearer et JSON `domain`                       | `201` avec la liste mise à jour                               |
+| `DELETE /api/admin/lists/{id}/domains/{domain_id}` | Retrait d’un domaine       | Jeton Bearer et identifiants                        | `200` avec la liste mise à jour                               |
+| `POST /api/admin/lists/{id}/import/preview`        | Aperçu d’import            | Jeton Bearer, fichier et type                       | `200` avec bilan, échantillon, erreurs et groupes             |
+| `POST /api/admin/lists/{id}/import`                | Remplacement confirmé      | Jeton Bearer, fichier, type, groupe et confirmation | `200` avec la liste mise à jour                               |
 
-Seuls les journaux utilisent des paramètres de requête. La modification et la suppression d’une liste utilisent un identifiant dans le chemin. La connexion, la création et la modification envoient un corps JSON. Les statistiques publiques et l’activité personnelle sont accessibles sans session administrateur. Angular transmet le jeton pour les routes `/api/admin/` et la déconnexion.
+Les journaux et la consultation des domaines utilisent des paramètres de requête. Les statistiques publiques et l’activité personnelle sont accessibles sans session administrateur. Angular transmet le jeton pour les routes `/api/admin/` et la déconnexion.
 
 ### Transport et déploiement
 
-- Les chemins commençant par `/api/` utilisent l’origine du navigateur. Les requêtes et réponses avec un corps utilisent `application/json` en UTF-8. Chaque appel expire côté Angular après 10 secondes.
+- Les chemins commençant par `/api/` utilisent l’origine du navigateur. Les corps sont en JSON UTF-8, sauf les deux envois de fichier en `multipart/form-data`. Angular laisse le navigateur définir le `Content-Type` et le séparateur multipart. Chaque appel expire côté Angular après 10 secondes, ou 60 secondes pour les fichiers.
 - En production, servir le portail en HTTPS et acheminer `/api/` vers FastAPI via Nginx. Convenir de la conservation ou du retrait du préfixe pour éviter une duplication. Les erreurs de l’API doivent conserver leur statut HTTP, sans renvoyer le fichier `index.html` du portail. Voir [l’architecture du dépôt](../../docs/dns-proxy-guide.md).
 - Aucun proxy local n’est déclaré dans [angular.json](angular.json). Un processus FastAPI sur un autre port ne recevra pas automatiquement les appels. Pour l’essai complet, servir la compilation de production derrière le même point d’entrée que FastAPI, ou prévoir un proxy local équivalent.
-- Les cinq `GET` utilisent `cache: 'no-store'` dans le client. Prévoir aussi `Cache-Control: no-store` côté serveur pour la session, l’activité personnelle, le tableau de bord, les journaux DNS et les listes. Exclure les mots de passe et les jetons des journaux.
+- Les six `GET` utilisent `cache: 'no-store'` dans le client. Prévoir aussi `Cache-Control: no-store` côté serveur pour la session, l’activité personnelle, le tableau de bord, les journaux DNS, les listes et leurs domaines. Exclure les mots de passe et les jetons des journaux.
 
 ### Choisir le mode de vérification
 
@@ -402,6 +407,103 @@ Après confirmation explicite, sans corps. **Réponse proposée · 204 No Conten
 
 La page attend la réussite de chaque écriture avant de modifier les lignes affichées. Les opérations échouées ne sont pas rejouées automatiquement. En mode `demo`, les modifications résident uniquement en mémoire et sont réinitialisées lors de la déconnexion ou du rechargement.
 
+### Domaines et imports de listes existantes
+
+Les cinq opérations suivantes exigent le rôle `ADMIN` et le jeton Bearer. Interpréter `{id}` comme l’identifiant positif de la liste existante. Vérifier les droits et l’existence de la liste à chaque appel. Les noms et les identifiants de domaine sont propres à cette liste. Seul FastAPI écrit dans PostgreSQL.
+
+### GET /api/admin/lists/{id}/domains
+
+Sans corps. La recherche et la pagination s’effectuent côté serveur.
+
+| Paramètre | Valeur envoyée                                                                                                                                      |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `limit`   | `10` domaines par page.                                                                                                                             |
+| `offset`  | Nombre de domaines à sauter, à partir de `0`.                                                                                                       |
+| `q`       | Facultatif. Sous-chaîne littérale du domaine normalisé, sans distinction de casse. Les espaces de début et de fin sont retirés. Champ omis si vide. |
+
+**Réponse proposée · 200 OK** pour `/api/admin/lists/22/domains?limit=10&offset=0&q=ads`.
+
+```json
+{
+  "total": 2,
+  "items": [
+    { "id": 76, "domain": "ads.example.com" },
+    { "id": 77, "domain": "ads.example.org" }
+  ]
+}
+```
+
+`total` compte les résultats **après filtrage et avant pagination**. Trier par domaine ASCII croissant puis par identifiant. Fournir une page complète dans la limite des résultats restants. Si la position demandée dépasse les résultats, conserver le total et renvoyer `items: []`. Pour une liste vide, renvoyer `{"total":0,"items":[]}`. Une recherche ne change jamais le compteur global.
+
+### POST /api/admin/lists/{id}/domains
+
+Corps JSON pour ajouter un domaine. Angular effectue une prévalidation et transmet la saisie sans les espaces externes. Le serveur doit normaliser le nom comme le DNS Proxy et garantir l’unicité sur `(list_id, domain)`, y compris lors de deux ajouts simultanés.
+
+```json
+{ "domain": "Münich.Example." }
+```
+
+**Réponse proposée · 201 Created** avec l’objet liste complet, au même format que chaque élément de `GET /api/admin/lists`. Le nouveau domaine est stocké sous la forme `xn--mnich-kva.example`. Refuser les doublons dans la même liste avec `409` et les noms invalides avec `422`. Le même domaine peut exister dans une autre liste.
+
+### DELETE /api/admin/lists/{id}/domains/{domain_id}
+
+Sans corps. Après confirmation, supprimer uniquement la ligne de `domains` qui correspond aux deux identifiants. Renvoyer `404` si la ligne est absente ou appartient à une autre liste. Le retrait individuel du dernier domaine laisse la liste vide.
+
+**Réponse proposée · 200 OK** avec l’objet liste complet. L’ajout et le retrait individuels conservent la provenance, l’état et les associations. Recalculer `domain_count` sur toute la liste. Angular actualise ensuite les domaines par `GET`.
+
+### POST /api/admin/lists/{id}/import/preview
+
+Dès la sélection du fichier, transmettre un corps `multipart/form-data` contenant `file` (fichier original) et `list_type` (`blacklist` ou `whitelist`). **L’aperçu ne modifie aucune donnée**, y compris l’historique des imports. Vérifier le type de la liste et fournir les groupes existants dont le mode correspond.
+
+Règles issues de [l’importeur du DNS Proxy](../../dns-proxy/import_lists.py) et du [guide du dépôt](../../docs/dns-proxy-guide.md) à appliquer lors de l’analyse et du remplacement.
+
+- Lire en UTF-8 strict, avec ou sans BOM. Retirer les commentaires à partir de `#`, ignorer les lignes vides, séparer les champs par espaces ou tabulations.
+- Accepter les domaines simples et le format `hosts`. Si le premier champ est une IPv4 ou une IPv6, l’ignorer. Traiter tous les noms restants, y compris les alias. Une IP seule ne fournit aucun domaine.
+- Pour chaque nom, supprimer les points finaux, encoder avec le codec IDNA du proxy, convertir en minuscules. Longueur maximale de 253 caractères ASCII et de 1 à 63 par label. Seuls les lettres ASCII, les chiffres et les tirets intérieurs sont permis. Un label unique est admis.
+- Dédupliquer après normalisation et trier. Un fichier sans domaine ou contenant une erreur interdit tout remplacement. Les doublons sont comptés et ignorés. La simulation utilise le navigateur pour IDNA et peut différer du codec Python sur certains caractères.
+
+**Réponse proposée · 200 OK**, y compris pour un fichier analysé avec des erreurs. Exemple pour une blacklist avec deux domaines valides et une erreur à la ligne 4.
+
+```json
+{
+  "valid_count": 2,
+  "duplicate_count": 1,
+  "error_count": 1,
+  "sample": ["ads.example.com", "doubleclick.net"],
+  "errors": [{ "line": 4, "code": "invalid_domain" }],
+  "groups": [{ "id": 1, "name": "Default", "mode": "blacklist" }]
+}
+```
+
+`valid_count` compte les noms valides uniques, `duplicate_count` les répétitions dans le fichier, `error_count` toutes les erreurs. Proposer les huit premiers noms dans `sample` et jusqu’à vingt erreurs dans `errors`, avec des lignes numérotées à partir de 1. Pour un UTF-8 illisible, renvoyer `{"line":null,"code":"invalid_encoding"}` et aucun domaine. Utiliser des tableaux vides en l’absence de valeurs. S’il n’y a aucun groupe compatible, renvoyer `groups: []` et bloquer la confirmation.
+
+### POST /api/admin/lists/{id}/import
+
+Après le choix du groupe et la confirmation explicite, renvoyer le **même fichier original** en `multipart/form-data`. Les champs sont `file`, `list_type`, `group_id` (identifiant positif envoyé en texte) et `confirm_replace` (valeur `true` obligatoire). Le serveur doit refaire l’intégralité des contrôles sur le fichier et la base, indépendamment de l’aperçu. Refuser toute incohérence avant modification.
+
+Effectuer les opérations suivantes dans une seule transaction, conformément à [l’importeur](../../dns-proxy/import_lists.py) et au [schéma PostgreSQL](../../database/migrations/001_initial_schema.sql).
+
+1. Vérifier la liste, son type et le mode du groupe sélectionné. Conserver l’identifiant de la liste.
+2. Remplacer les domaines de cette seule liste. La rendre locale et active, effacer son URL distante et mettre à jour `updated_at`.
+3. Associer le groupe dans `group_lists` sans doublon et conserver les autres associations.
+4. Enregistrer dans `list_imports` l’identifiant de liste, le nom de fichier sans chemin et le nombre de domaines uniques importés. Annuler toute la transaction en cas d’erreur.
+
+**Réponse proposée · 200 OK** après validation de la transaction. Angular affiche le nombre importé, synchronise la ligne des listes et recharge la première page sans filtre.
+
+```json
+{
+  "id": 22,
+  "name": "Annonces",
+  "list_type": "blacklist",
+  "source_type": "local",
+  "source_url": null,
+  "enabled": true,
+  "domain_count": 2
+}
+```
+
+En mode `demo` uniquement, [la simulation des domaines](src/app/features/admin/lists/domains/domains.demo.ts) lit le fichier localement et conserve les domaines en mémoire. Aucun transfert, changement PostgreSQL ou rechargement du DNS Proxy n’est effectué.
+
 ## 4. Erreurs et comportement attendu
 
 L’interface exploite le statut HTTP. Elle n’affiche pas le détail brut du serveur. Pour les erreurs métier, on propose un objet JSON avec un message générique, par exemple pour `401`.
@@ -426,6 +528,11 @@ L’interface exploite le statut HTTP. Elle n’affiche pas le détail brut du s
 | `404` sur une écriture de liste                                             | Fermeture du dialogue et invitation à relire les listes.                                                                                                         |
 | `409` ou `422` sur une écriture de liste                                    | Message de conflit ou de validation. Les données saisies sont conservées pour correction.                                                                        |
 | Autre échec d’une écriture de liste                                         | Aucun succès présumé. Actualiser les listes avant toute nouvelle tentative.                                                                                      |
+| Lecture des domaines impossible ou incohérente                              | Afficher une erreur et permettre une nouvelle lecture.                                                                                                           |
+| `409` ou `422` sur un ajout de domaine                                      | Signaler le doublon ou le nom refusé et conserver la saisie.                                                                                                     |
+| `404` sur un ajout ou un retrait                                            | Signaler la disparition de la liste ou du domaine.                                                                                                               |
+| `404`, `409`, `413`, `422` à l’analyse ou à l’import                        | Invalider l’aperçu et indiquer la cause probable entre liste absente, conflit, taille excessive et fichier ou groupe refusé.                                     |
+| Échec réseau ou réponse invalide lors du remplacement                       | Ne pas rejouer le remplacement. Inviter à actualiser les listes avant toute nouvelle tentative.                                                                  |
 | Échec de déconnexion                                                        | Session locale effacée. Le client ne confirme pas la révocation distante.                                                                                        |
 
 ## 5. Pistes du PDF Personne 2 à arbitrer séparément
@@ -445,18 +552,20 @@ Le PDF envisage un cookie de renouvellement, un corps JSON `{}` et une réponse 
 
 Cette piste nécessite une décision explicite sur le cookie, sa révocation, la protection des requêtes et la restauration de session. Pour réutiliser le service actuel, harmoniser la réponse avec les cinq champs de connexion. Aucune dépendance à cette route pour le premier raccordement.
 
-Les [routes de navigation administrateur](src/app/features/admin/admin.routes.ts) ne définissent aucun contrat HTTP. Les chemins, méthodes et schémas de gestion des domaines individuels, imports, exceptions, groupes et clients restent à concevoir. Le [schéma PostgreSQL](../../database/migrations/001_initial_schema.sql) fournit des noms et des contraintes, sans fixer cette interface.
+Les [routes de navigation administrateur](src/app/features/admin/admin.routes.ts) ne définissent aucun contrat HTTP. Les chemins, méthodes et schémas de gestion des exceptions, groupes et clients restent à concevoir. Le [schéma PostgreSQL](../../database/migrations/001_initial_schema.sql) fournit des noms et des contraintes, sans fixer cette interface.
 
 ## 6. Décisions avant le premier essai FastAPI
 
-- [ ] **Routage** — fixer le préfixe transmis à FastAPI, les chemins sans barre finale et le point d’entrée local pour tester les dix opérations ensemble.
+- [ ] **Routage** — fixer le préfixe transmis à FastAPI, les chemins sans barre finale et le point d’entrée local pour tester les quinze opérations ensemble.
 - [ ] **Authentification** — confirmer JSON, limites de saisie, rôle `ADMIN`, cinq champs de réponse, durée du jeton, révocation, limitation des tentatives et traitement des erreurs `401`, `403`, `422` et `429`.
 - [ ] **Statistiques** — fixer la période, le fuseau, le sens des deux compteurs de filtrage et la convention de `block_rate`. Valider le schéma public sans donnée individuelle.
 - [ ] **Activité** — vérifier la correspondance HTTP/DNS pour IPv4 et IPv6, les mandataires de confiance, les IP partagées, le groupe par défaut, le volume d’historique et la distinction entre absence de données et accès refusé.
 - [ ] **Tableau de bord** — valider la fenêtre glissante de 24 heures, les tranches horaires, la définition des compteurs de configuration et la limite de cinq lignes par tableau. Vérifier les refus `401` et `403`.
 - [ ] **Journaux** — confirmer le format paginé, les filtres partiels, les bornes UTC, le tri stable, le nom historique de la liste et les contrôles du rôle. Vérifier la pagination pendant les insertions et la purge des entrées.
 - [ ] **Listes** — valider `domain_count`, les règles de provenance et d’unicité, le traitement des changements de type pour les groupes associés, les conflits `409` et la suppression en cascade. Tester les quatre opérations sur une liste de test vide.
-- [ ] **Recette commune** — comparer ces exemples au schéma OpenAPI du backend. Tester une connexion suivie de la lecture du tableau de bord puis d’une déconnexion, les cinq lectures vides, une panne, puis deux clients distincts dont les journaux ne doivent jamais être mélangés.
+- [ ] **Domaines** — vérifier la normalisation IDNA avec le code Python, le tri, la portée des doublons et les réponses aux ajouts et retraits, notamment sur une liste distante.
+- [ ] **Imports** — valider les deux envois multipart, le choix du groupe, les limites de poids et de durée dans Nginx et FastAPI, les plafonds de l’aperçu et la gestion d’une modification concurrente entre aperçu et confirmation. Vérifier la transaction et l’historique sur une base de test.
+- [ ] **Recette commune** — comparer ces exemples au schéma OpenAPI du backend. Tester une connexion suivie de la lecture du tableau de bord puis d’une déconnexion, les six lectures vides, une panne, puis deux clients distincts dont les journaux ne doivent jamais être mélangés.
 
 ## 7. Vérifications reproductibles
 
@@ -467,4 +576,6 @@ npm.cmd test -- --watch=false
 npm.cmd run build -- --configuration production
 ```
 
-Les tests avec `HttpTestingController` examinent les méthodes, les URL et le traitement des réponses dans [le service d’authentification](src/app/core/auth/auth.service.spec.ts), [la connexion](src/app/features/public/login/login.spec.ts), [les statistiques](src/app/features/public/stats/stats.spec.ts), [le tableau de bord](src/app/features/admin/dashboard/dashboard.spec.ts), [les journaux](src/app/features/admin/logs/admin-logs.spec.ts), [les listes](src/app/features/admin/lists/admin-lists.spec.ts) et [l’activité](src/app/features/public/my-activity/my-activity.spec.ts). Ils simulent les réponses HTTP. L’isolation des données par FastAPI, le routage via Nginx et la révocation effective des jetons restent à vérifier avec le backend.
+Les tests avec `HttpTestingController` examinent les méthodes, les URL et le traitement des réponses dans [le service d’authentification](src/app/core/auth/auth.service.spec.ts), [la connexion](src/app/features/public/login/login.spec.ts), [les statistiques](src/app/features/public/stats/stats.spec.ts), [le tableau de bord](src/app/features/admin/dashboard/dashboard.spec.ts), [les journaux](src/app/features/admin/logs/admin-logs.spec.ts), [les listes, leurs domaines et leurs imports](src/app/features/admin/lists/admin-lists.spec.ts) et [l’activité](src/app/features/public/my-activity/my-activity.spec.ts). Ils simulent les réponses HTTP. L’isolation des données par FastAPI, le routage via Nginx et la révocation effective des jetons restent à vérifier avec le backend.
+
+Les [tests du format et de la simulation](src/app/features/admin/lists/domains/domains.spec.ts) couvrent les doublons, les fichiers invalides et le remplacement en mémoire. Pour essayer les deux types en démonstration, utiliser [local.txt](../../data/lists/blacklists/local.txt) et [minors.txt](../../data/lists/whitelists/minors.txt).

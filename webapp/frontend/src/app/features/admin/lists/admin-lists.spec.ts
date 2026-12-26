@@ -278,6 +278,241 @@ describe('Listes de filtrage avec le service HTTP', () => {
     http.expectNone(() => true);
   });
 
+  describe('Domaines de la liste', () => {
+    const base = '/api/admin/lists/22';
+    const row = { id: 76, domain: 'ads.example' };
+    const filtered = { ...remote, domain_count: 1 };
+    const preview = {
+      valid_count: 1,
+      duplicate_count: 1,
+      error_count: 0,
+      sample: ['abc.example'],
+      errors: [],
+      groups: [{ id: 1, name: 'Default', mode: 'blacklist' }],
+    };
+
+    function read(offset = 0, q?: string) {
+      const r = http.expectOne((req) => req.method === 'GET' && req.url === base + '/domains');
+      expect(r.request.headers.get('Authorization')).toBe('Bearer session-test');
+      expect(r.request.params.get('limit')).toBe('10');
+      expect(r.request.params.get('offset')).toBe(String(offset));
+      expect(r.request.params.get('q')).toBe(q ?? null);
+      expect(r.request.cache).toBe('no-store');
+      return r;
+    }
+
+    function open() {
+      request().flush([filtered]);
+      fixture.detectChanges();
+      click('.open-domains');
+      read().flush({ total: 1, items: [row] });
+      fixture.detectChanges();
+    }
+
+    function pick(name = 'essai.txt', content = 'abc.example\nABC.EXAMPLE.') {
+      const file = new File([content], name, { type: 'text/plain' });
+      const input = page.querySelector<HTMLInputElement>('#import-file')!;
+      Object.defineProperty(input, 'files', { value: [file], configurable: true });
+      input.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    }
+
+    function upload(replace = false) {
+      const r = http.expectOne({
+        method: 'POST',
+        url: base + (replace ? '/import' : '/import/preview'),
+      });
+      expect(r.request.headers.get('Authorization')).toBe('Bearer session-test');
+      expect(r.request.timeout).toBe(60000);
+      expect(r.request.headers.has('Content-Type')).toBe(false);
+      const data: FormData = r.request.body;
+      expect(data).toBeInstanceOf(FormData);
+      expect((data.get('file') as File).name).toBe('essai.txt');
+      expect(data.get('list_type')).toBe('blacklist');
+      expect(data.get('group_id')).toBe(replace ? '1' : null);
+      expect(data.get('confirm_replace')).toBe(replace ? 'true' : null);
+      return r;
+    }
+
+    it('valide, ajoute et retire un domaine après confirmation et met le compteur à jour', () => {
+      open();
+      set('#new-domain', 'bad_domain.example');
+      click('form button');
+      expect(text('#domain-error')).toContain('valide');
+      set('#new-domain', 'ADS.Example.');
+      click('form button');
+      expect(text('#domain-error')).toContain('déjà');
+      http.expectNone(() => true);
+      set('#new-domain', '  Münich.Example. ');
+      click('form button');
+      const add = http.expectOne({ method: 'POST', url: base + '/domains' });
+      expect(add.request.body).toEqual({ domain: 'Münich.Example.' });
+      expect(add.request.headers.get('Authorization')).toBe('Bearer session-test');
+      add.flush({ ...remote, domain_count: 2 }, { status: 201, statusText: 'Created' });
+      const added = { id: 77, domain: 'xn--mnich-kva.example' };
+      read().flush({ total: 2, items: [row, added] });
+      fixture.detectChanges();
+      expect(text('.meta')).toContain('2 domaines');
+      click('.trash');
+      click('li .action');
+      http.expectNone(() => true);
+      click('.trash');
+      click('li .danger');
+      const del = http.expectOne({ method: 'DELETE', url: base + '/domains/76' });
+      expect(del.request.body).toBeNull();
+      expect(del.request.headers.get('Authorization')).toBe('Bearer session-test');
+      del.flush(filtered);
+      read().flush({ total: 1, items: [added] });
+      fixture.detectChanges();
+      expect(text('ul')).toBe(added.domain);
+      click('.back');
+      expect(text('.open-domains')).toBe('1 domaine');
+    });
+
+    it('traite les doublons hors page et les refus du serveur sans perdre la saisie', () => {
+      open();
+      set('#new-domain', 'ailleurs.example');
+      for (const status of [409, 422]) {
+        click('form button');
+        http.expectOne(base + '/domains').flush(null, { status, statusText: 'Error' });
+        fixture.detectChanges();
+        expect(text('#domain-error')).toContain(status === 409 ? 'déjà' : 'refusé');
+        expect(page.querySelector<HTMLInputElement>('#new-domain')!.value).toBe('ailleurs.example');
+      }
+    });
+
+    it('recharge la page après une erreur et autorise une liste initialement vide', () => {
+      request().flush([{ ...filtered, domain_count: 0 }]);
+      fixture.detectChanges();
+      click('.open-domains');
+      read().flush(null, { status: 500, statusText: 'Error' });
+      fixture.detectChanges();
+      expect(text('[role=alert]')).toContain('Impossible');
+      expect(page.querySelector<HTMLButtonElement>('.import')!.disabled).toBe(true);
+      click('[role=alert] button');
+      read().flush({ total: 0, items: [] });
+      fixture.detectChanges();
+      expect(text('.empty')).toContain('aucun domaine');
+      expect(page.querySelector<HTMLButtonElement>('.import')!.disabled).toBe(false);
+    });
+
+    it('ne transmet aucun fichier après expiration de la session', () => {
+      open();
+      click('.import');
+      auth.adminToken.mockReturnValue(null);
+      auth.hasAdminAccess.mockReturnValue(false);
+      pick();
+      http.expectNone(() => true);
+      expect(auth.endSession).toHaveBeenCalledOnce();
+      expect(page.querySelector('app-list-domains')).toBeNull();
+    });
+
+    it('pagine côté serveur et annule une recherche devenue obsolète', () => {
+      request().flush([{ ...remote, domain_count: 11 }]);
+      fixture.detectChanges();
+      click('.open-domains');
+      const items = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, domain: i + '.example' }));
+      read().flush({ items, total: 11 });
+      fixture.detectChanges();
+      click('nav button:last-child');
+      read(10).flush({ total: 11, items: [row] });
+      fixture.detectChanges();
+      expect(text('nav')).toContain('Page 2 sur 2');
+      vi.useFakeTimers();
+      try {
+        set('input[type=search]', '  ads ');
+        vi.advanceTimersByTime(250);
+        const first = read(0, 'ads');
+        set('input[type=search]', 'zz');
+        expect(first.cancelled).toBe(true);
+        vi.advanceTimersByTime(250);
+        read(0, 'zz').flush({ total: 0, items: [] });
+        fixture.detectChanges();
+        expect(text('section')).toContain('Aucun domaine');
+        expect(text('.meta')).toContain('11 domaines');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('envoie le fichier pour analyse puis exige un groupe et la confirmation du remplacement', () => {
+      open();
+      click('.import');
+      pick();
+      upload().flush({
+        ...preview,
+        groups: [...preview.groups, { id: 5, mode: 'blacklist', name: 'Invités' }],
+      });
+      fixture.detectChanges();
+      expect(text('.summary')).toContain('1 doublon');
+      expect(text('.sample')).toBe('abc.example');
+      expect(page.querySelector<HTMLButtonElement>('dialog footer .primary')!.disabled).toBe(true);
+      set('#import-group', '1');
+      click('dialog footer .primary');
+      expect(text('dialog')).toContain('URL distante');
+      click('dialog footer .action');
+      click('dialog footer .primary');
+      http.expectNone(() => true);
+      click('dialog footer .danger');
+      upload(true).flush({ ...filtered, enabled: true, source_type: 'local', source_url: null });
+      read().flush({ total: 1, items: [{ id: 50, domain: 'abc.example' }] });
+      fixture.detectChanges();
+      expect(text('.notice')).toContain('1 domaine importé');
+      expect(text('ul')).toBe('abc.example');
+      click('.back');
+      expect(text('.source')).toContain('Locale');
+    });
+
+    it('écarte les aperçus périmés et interdit les fichiers vides, erronés ou sans groupe', () => {
+      open();
+      click('.import');
+      pick('vide.txt', '');
+      expect(text('dialog .issue')).toContain('vide');
+      http.expectNone(() => true);
+      pick();
+      const old = upload();
+      pick();
+      expect(old.cancelled).toBe(true);
+      upload().flush({ ...preview, error_count: 1, errors: [{ line: 2, code: 'invalid_domain' }] });
+      fixture.detectChanges();
+      expect(text('dialog ul.issue, dialog .issue ul')).toContain('Ligne 2');
+      expect(page.querySelector<HTMLButtonElement>('dialog footer .primary')!.disabled).toBe(true);
+      pick();
+      upload().flush({ ...preview, groups: [] });
+      fixture.detectChanges();
+      expect(text('dialog .issue')).toContain('Aucun groupe');
+      click('dialog footer .action');
+      expect(text('ul')).toBe(row.domain);
+    });
+
+    it('ne confirme aucun succès en cas de refus du remplacement', () => {
+      open();
+      click('.import');
+      pick();
+      upload().flush(preview);
+      fixture.detectChanges();
+      click('dialog footer .primary');
+      click('dialog footer .danger');
+      upload(true).flush(null, { status: 409, statusText: 'Conflict' });
+      fixture.detectChanges();
+      expect(text('dialog .issue')).toContain('changé');
+      expect(page.querySelector('.notice')).toBeNull();
+      expect(text('ul')).toBe(row.domain);
+    });
+
+    it.each([401, 403])('ferme l’import et retire les domaines sur une erreur %i', (status) => {
+      open();
+      click('.import');
+      pick();
+      upload().flush(null, { status, statusText: 'Error' });
+      fixture.detectChanges();
+      expect(page.querySelector('app-list-domains')).toBeNull();
+      expect(page.querySelector('dialog')).toBeNull();
+      if (status === 401) expect(auth.endSession).toHaveBeenCalledOnce();
+      else expect(text('[role=alert]')).toContain('droits');
+    });
+  });
+
   it('interrompt les lectures au départ de la page', () => {
     const r = request();
     fixture.destroy();
