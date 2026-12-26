@@ -11,7 +11,9 @@
 
 La session simulée dure 15 minutes et ne fait aucun appel HTTP d’authentification. Un rechargement supprime la session. Un mot de passe erroné d’au moins huit caractères permet de tester le refus de connexion.
 
-Le fournisseur par défaut dans `src/app/core/auth/auth.provider.ts` utilise `HttpAuthApi`. Seule la configuration `development` d’[Angular CLI](https://angular.dev/tools/cli/environments) le remplace par `auth.provider.development.ts`. La simulation vérifie aussi `isDevMode()`. Déployer uniquement la compilation de production obtenue avec `npm run build`. En production, une API absente ou une réponse invalide laisse l’accès fermé. Ne créer aucun compte de démonstration sur le serveur.
+Le fournisseur par défaut dans `src/app/core/auth/auth.provider.ts` utilise `HttpAuthApi`. Les configurations `development` et `demo` d’[Angular CLI](https://angular.dev/tools/cli/environments) le remplacent par `auth.provider.development.ts`. La simulation vérifie aussi `isDevMode()`. Déployer uniquement la compilation de production obtenue avec `npm run build`. En production, une API absente ou une réponse invalide laisse l’accès fermé. Ne créer aucun compte de démonstration sur le serveur.
+
+Le [contrat d’interface Angular et FastAPI](API-CONTRACT.md) décrit les trois configurations et les routes attendues par le portail.
 
 ## Contrat HTTP proposé
 

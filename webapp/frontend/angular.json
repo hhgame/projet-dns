@@ -53,6 +53,10 @@
                 {
                   "replace": "src/app/features/public/stats/public-stats.service.ts",
                   "with": "src/app/features/public/stats/public-stats.service.demo.ts"
+                },
+                {
+                  "replace": "src/app/features/public/my-activity/my-activity.service.ts",
+                  "with": "src/app/features/public/my-activity/my-activity.service.demo.ts"
                 }
               ],
               "optimization": false,

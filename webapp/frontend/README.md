@@ -1,6 +1,7 @@
 # Frontend
 
-[Connexion administrateur, simulation locale et contrat API provisoire](AUTHENTIFICATION.md)
+- [Contrat provisoire entre Angular et FastAPI](API-CONTRACT.md)
+- [Connexion administrateur et simulation locale](AUTHENTIFICATION.md)
 
 This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.2.34.
 

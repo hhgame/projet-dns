@@ -1,0 +1,99 @@
+<section class="surface" aria-labelledby="history-title">
+  <div class="history-header">
+    <h2 id="history-title">Requêtes DNS</h2>
+    @if (queries().length) {
+      <div class="filters">
+        <label>
+          <app-icon name="search" />
+          <input
+            #search
+            type="search"
+            autocomplete="off"
+            spellcheck="false"
+            autocapitalize="none"
+            aria-label="Rechercher un domaine"
+            placeholder="Rechercher un domaine"
+            [value]="domain()"
+            (input)="domain.set(search.value)"
+          />
+        </label>
+        <select
+          #action
+          aria-label="Filtrer par décision"
+          [value]="decision()"
+          (change)="decision.set(action.value)"
+        >
+          <option value="">Toutes les décisions</option>
+          <option value="ALLOWED">Autorisées</option>
+          <option value="BLOCKED">Bloquées</option>
+        </select>
+      </div>
+    }
+  </div>
+
+  @if (rows().length) {
+    <table aria-labelledby="history-title">
+      <thead>
+        <tr>
+          <th scope="col">Date et heure</th>
+          <th scope="col">Domaine</th>
+          <th scope="col">Type DNS</th>
+          <th scope="col">Décision</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (query of rows(); track query) {
+          <tr>
+            <td class="date">
+              {{ date(query.timestamp) }} <span>{{ time(query.timestamp) }}</span>
+            </td>
+            <td class="domain">
+              @for (part of query.domain.split('.'); track $index) {
+                <span>{{ part }}{{ $last ? '' : '.' }}</span
+                ><wbr />
+              }
+            </td>
+            <td class="type">{{ query.type }}</td>
+            <td class="decision">
+              <span [class.blocked]="query.decision === 'BLOCKED'">
+                {{ query.decision === 'BLOCKED' ? 'Bloquée' : 'Autorisée' }}
+              </span>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+
+    <nav aria-label="Pagination des requêtes">
+      <span role="status"
+        >{{ start() + 1 }} à {{ start() + rows().length }} sur {{ filtered().length }}</span
+      >
+      <button
+        type="button"
+        class="icon-button"
+        aria-label="Page précédente"
+        [disabled]="page() === 1"
+        (click)="page.set(page() - 1)"
+      >
+        <app-icon name="back" />
+      </button>
+      <span>Page {{ page() }} sur {{ pages() }}</span>
+      <button
+        type="button"
+        class="icon-button"
+        aria-label="Page suivante"
+        [disabled]="page() === pages()"
+        (click)="page.set(page() + 1)"
+      >
+        <app-icon name="arrow" />
+      </button>
+    </nav>
+  } @else if (queries().length) {
+    <div class="empty">
+      <p role="status">Aucune requête ne correspond à ces filtres.</p>
+      <button type="button" class="action" (click)="clearFilters()">Effacer les filtres</button>
+    </div>
+  } @else {
+    <p class="empty" role="status">Aucune requête DNS enregistrée pour le moment.</p>
+  }
+</section>

@@ -55,19 +55,15 @@ describe('Portail public', () => {
   });
 
   it.each([
-    ['/stats', 'Statistiques globales'],
-    ['/me', 'Mon activité'],
-  ])('affiche la page publique %s et indique le lien actif', async (path, title) => {
-    await navigate(path + '?test=1');
+    ['/stats', 'Statistiques globales', '/api/public/stats'],
+    ['/me', 'Mon activité', '/api/me/activity'],
+  ])('affiche la page publique %s et indique le lien actif', async (path, title, endpoint) => {
+    await navigate(path + '?ip=192.0.2.99');
     expect(document.title).toBe(title + ' | Vigie DNS');
     expect(page.querySelector('main h1')?.textContent).toBe(title);
-    if (path === '/stats') {
-      TestBed.inject(HttpTestingController).expectOne('/api/public/stats').flush(null);
-      fixture.detectChanges();
-      expect(page.querySelector('main')?.textContent).toContain('Aucune donnée');
-    } else {
-      expect(page.querySelector('main')?.textContent).toContain('Page en préparation');
-    }
+    TestBed.inject(HttpTestingController).expectOne(endpoint).flush(null);
+    fixture.detectChanges();
+    expect(page.querySelector('main')?.textContent).toContain('Aucune donnée');
     expect(page.querySelectorAll('nav [aria-current="page"]')).toHaveLength(1);
     expect(page.querySelector('nav [aria-current="page"]')?.getAttribute('href')).toBe(path);
     expect(document.activeElement).toBe(page.querySelector('main'));
@@ -107,6 +103,7 @@ describe('Portail public', () => {
     expect(button.getAttribute('aria-pressed')).toBe('false');
     button.click();
     await navigate('/me');
+    TestBed.inject(HttpTestingController).expectOne('/api/me/activity').flush(null);
     expect(button.getAttribute('aria-pressed')).toBe('true');
     expect(page.querySelector('app-public-layout')?.classList.contains('dark')).toBe(true);
   });
