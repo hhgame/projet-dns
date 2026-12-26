@@ -1,0 +1,13 @@
+# Seuls le code et les dépendances nécessaires aux deux cibles sont admis.
+**
+!requirements.txt
+!requirements-dev.txt
+!app/
+app/**
+!app/*.py
+!tests/
+tests/**
+!tests/*.py
+**/__pycache__/
+**/*.pyc
+**/.env*

@@ -1,0 +1,49 @@
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from . import health
+from .config import load_settings
+from .database import create_pool
+
+logger = logging.getLogger("uvicorn.error")
+
+
+def create_app() -> FastAPI:
+    settings = load_settings()
+    development = settings.app_env == "development"
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        pool = create_pool(settings)
+        app.state.pool = pool
+        try:
+            # La première acquisition se fait sur /ready, jamais sur /live.
+            pool.open(wait=False)
+            yield
+        finally:
+            pool.close()
+
+    app = FastAPI(
+        title="Vigie DNS",
+        lifespan=lifespan,
+        docs_url="/api/docs" if development else None,
+        openapi_url="/api/openapi.json" if development else None,
+        redoc_url=None,
+        swagger_ui_oauth2_redirect_url=None,
+    )
+
+    @app.middleware("http")
+    async def handle_errors(request: Request, call_next):
+        try:
+            return await call_next(request)
+        except Exception:
+            # Éviter la remontée des diagnostics internes dans les traces ASGI.
+            logger.error("Erreur interne pendant le traitement HTTP")
+            return JSONResponse(status_code=500, content={"detail": "Erreur interne"})
+
+    app.include_router(health.router, prefix="/api")
+    return app

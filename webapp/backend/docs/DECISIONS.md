@@ -1,6 +1,6 @@
 # Vigie DNS — Décisions techniques
 
-Au 27 décembre 2026, le backend est en phase de conception. L’API reliera Angular à PostgreSQL pour administrer les règles de filtrage et consulter les décisions du proxy DNS. La [matrice API](API_COMPATIBILITY.md) indique l’avancement des développements et des tests par opération.
+Au 27 décembre 2026, le [socle FastAPI](../README.md) fournit deux sondes techniques. La [matrice API](API_COMPATIBILITY.md) suit séparément les opérations Angular, encore à développer. Les choix ci-dessous couvrent aussi les phases futures.
 
 ## Décisions retenues côté backend
 
@@ -15,6 +15,10 @@ Au 27 décembre 2026, le backend est en phase de conception. L’API reliera Ang
 | Sessions révocables avec expiration et jeton Bearer opaque | Angular transmet le jeton sans le décoder. Le serveur vérifie à chaque appel protégé la validité de la session et les droits du compte. |
 | Pytest | Automatiser les scénarios métier et les refus d’accès. Tester sur PostgreSQL isolé les contraintes, les droits et les transactions. |
 | V1 sans renouvellement ni téléchargement distant | Couvrir les appels existants et limiter les mécanismes de session et les accès réseau sortants. Une URL distante indique la provenance. |
+
+## Disponibilité du socle
+
+Le pool démarre sans connexion initiale. Docker vérifie le processus avec `/api/health/live`, qui reste accessible pendant une panne SQL. La sonde `/api/health/ready` exécute `SELECT 1` et signale une indisponibilité par HTTP 503. Cette séparation permet de distinguer une panne de l’API d’une difficulté d’accès à la base sans exposer de diagnostic interne.
 
 ## Propositions à valider
 

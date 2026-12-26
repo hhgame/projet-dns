@@ -1,0 +1,38 @@
+# À superposer au docker-compose.yml de la racine.
+services:
+  backend:
+    build:
+      context: ./webapp/backend
+      target: runtime
+    environment:
+      APP_ENV: development
+      DB_HOST: database
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-dnsfilter}
+      DB_USER: dns_backend
+      DB_PASSWORD: ${DB_BACKEND_PASSWORD:?DB_BACKEND_PASSWORD requis}
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      - web_internal
+      - db_internal
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/health/live', timeout=2).close()"]
+      interval: 30s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+
+  backend-tests:
+    profiles: [test]
+    build:
+      context: ./webapp/backend
+      target: test
+    networks: [web_internal]
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
