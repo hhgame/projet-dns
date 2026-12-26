@@ -3,9 +3,10 @@ import { Injectable, isDevMode, Provider } from '@angular/core';
 import { map, Observable, of, timer } from 'rxjs';
 import { AuthApi, Credentials, LoginResponse } from './auth-api';
 
-// Ce fichier remplace auth.provider.ts uniquement dans la configuration development.
+// Ce fichier remplace auth.provider.ts en développement et en démonstration.
 @Injectable()
 export class SimulatedAuthApi extends AuthApi {
+  override readonly simulated = true;
   override readonly notice = 'Simulation locale · Développement';
 
   login({ username, password }: Credentials): Observable<LoginResponse> {

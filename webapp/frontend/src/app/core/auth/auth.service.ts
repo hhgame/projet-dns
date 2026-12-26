@@ -25,14 +25,24 @@ export class AuthService implements OnDestroy {
     return session !== null && Date.now() < session.expiresAt;
   }
 
+  adminToken(): string | null {
+    // Une session simulée permet la navigation locale, sans autoriser d’appel HTTP.
+    if (this.api.simulated || !this.hasAdminAccess()) return null;
+    return this.session()?.token ?? null;
+  }
+
   login(credentials: Credentials): Observable<void> {
     return this.api.login(credentials).pipe(map((response) => this.startSession(response)));
   }
 
-  logout(): void {
-    const session = this.session();
+  endSession(): void {
     this.clearSession();
     void this.router.navigateByUrl('/login', { replaceUrl: true });
+  }
+
+  logout(): void {
+    const session = this.session();
+    this.endSession();
     if (session) {
       // La déconnexion locale reste effective même si le serveur est indisponible.
       this.api

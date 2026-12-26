@@ -39,6 +39,8 @@ describe('Administration avec simulation de développement', () => {
     const page = harness.routeNativeElement!;
     expect(page.querySelector('h1')?.textContent).toBe('Tableau de bord');
     expect(page.querySelector('.username')?.textContent).toBe('admin');
+    expect(TestBed.inject(AuthService).adminToken()).toBeNull();
+    await vi.waitFor(() => expect(page.querySelectorAll('app-dashboard tbody tr')).toHaveLength(5));
     const links = [...page.querySelectorAll<HTMLAnchorElement>('nav a')];
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/admin/dashboard',

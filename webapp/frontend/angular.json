@@ -47,6 +47,10 @@
             "demo": {
               "fileReplacements": [
                 {
+                  "replace": "src/app/features/admin/dashboard/admin-stats.provider.ts",
+                  "with": "src/app/features/admin/dashboard/admin-stats.provider.demo.ts"
+                },
+                {
                   "replace": "src/app/core/auth/auth.provider.ts",
                   "with": "src/app/core/auth/auth.provider.development.ts"
                 },
@@ -65,6 +69,10 @@
             },
             "development": {
               "fileReplacements": [
+                {
+                  "replace": "src/app/features/admin/dashboard/admin-stats.provider.ts",
+                  "with": "src/app/features/admin/dashboard/admin-stats.provider.demo.ts"
+                },
                 {
                   "replace": "src/app/core/auth/auth.provider.ts",
                   "with": "src/app/core/auth/auth.provider.development.ts"

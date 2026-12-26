@@ -16,6 +16,7 @@ export interface LoginResponse {
 }
 
 export abstract class AuthApi {
+  readonly simulated: boolean = false;
   readonly notice: string | null = null;
   abstract login(credentials: Credentials): Observable<LoginResponse>;
   abstract logout(token: string): Observable<void>;

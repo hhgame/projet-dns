@@ -1,0 +1,70 @@
+<div class="heading">
+  <h2>Évolution des requêtes</h2>
+  @if (chart()) {
+    <div class="legend"><span>Autorisées</span><span>Bloquées</span></div>
+  }
+</div>
+
+@if (chart(); as graph) {
+  <div class="axes">
+    <div class="scale" aria-hidden="true">
+      @for (tick of graph.ticks; track $index) {
+        <span>{{ tick }}</span>
+      }
+    </div>
+    <div class="plot">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        @for (tick of graph.ticks; track $index) {
+          <line x1="0" x2="100" [attr.y1]="$index * 25" [attr.y2]="$index * 25" />
+        }
+        @if (points().length > 1) {
+          <polygon [attr.points]="'0,100 ' + graph.allowed + ' 100,100'" />
+          <polyline [attr.points]="graph.allowed" />
+          <polyline class="blocked" [attr.points]="graph.blocked" />
+        }
+      </svg>
+      @if (points().length === 1) {
+        <i class="marker" [style.top.%]="graph.y(points()[0].allowed)"></i>
+        <i class="marker blocked" [style.top.%]="graph.y(points()[0].blocked)"></i>
+      }
+      @for (label of graph.labels; track $index) {
+        <span class="time" [style.left.%]="label.x">{{ label.time }}</span>
+      }
+      @if (detail(); as info) {
+        <div class="cursor" [style.left.%]="info.x" aria-hidden="true"></div>
+        <div
+          class="tooltip"
+          [style.left.%]="info.x"
+          [class.before]="info.x > 50"
+          aria-hidden="true"
+        >
+          <strong>{{ info.interval }}</strong>
+          <div>
+            Autorisées <b>{{ info.allowed }}</b>
+          </div>
+          <div>
+            Bloquées <b>{{ info.blocked }}</b>
+          </div>
+        </div>
+      }
+      <input
+        #slider
+        type="range"
+        min="0"
+        [max]="points().length - 1"
+        [value]="selected() ?? 0"
+        aria-label="Requêtes par heure"
+        [attr.aria-valuetext]="detail()?.label ?? null"
+        (pointermove)="inspect($event)"
+        (pointerdown)="inspect($event)"
+        (pointerleave)="selected.set(null)"
+        (input)="selected.set(slider.valueAsNumber)"
+        (focus)="selected.set(slider.valueAsNumber)"
+        (blur)="selected.set(null)"
+        (keydown.escape)="selected.set(null)"
+      />
+    </div>
+  </div>
+} @else {
+  <p role="status">Aucune donnée horaire disponible.</p>
+}

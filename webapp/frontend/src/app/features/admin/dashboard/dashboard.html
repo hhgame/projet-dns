@@ -1,0 +1,117 @@
+<div class="toolbar">
+  <h1>Tableau de bord</h1>
+  <div class="meta">
+    @if (demo) {
+      <span>Démonstration</span>
+    }
+    <span>24 dernières heures</span>
+    <span role="status">
+      @if (loading() && stats()) {
+        Actualisation en cours…
+      } @else if (updatedAt(); as time) {
+        Actualisé à {{ time }}
+      }
+    </span>
+  </div>
+  <div class="actions">
+    <button
+      class="icon-button"
+      type="button"
+      aria-label="Thème sombre"
+      [attr.aria-pressed]="dark()"
+      (click)="dark.set(!dark())"
+      [title]="dark() ? 'Passer au thème clair' : 'Passer au thème sombre'"
+    >
+      <app-icon [name]="dark() ? 'sun' : 'moon'" />
+    </button>
+    <button class="primary" type="button" [disabled]="loading()" (click)="refresh()">
+      <app-icon name="refresh" /> {{ error() ? 'Réessayer' : 'Actualiser' }}
+    </button>
+  </div>
+</div>
+
+<div [attr.aria-busy]="loading()">
+  @if (stats(); as data) {
+    <dl class="metrics">
+      <div class="surface total">
+        <dt><app-icon name="pulse" />Requêtes totales</dt>
+        <dd>{{ count(data.total) }}</dd>
+      </div>
+      <div class="surface">
+        <dt><app-icon name="allowed" />Autorisées</dt>
+        <dd>{{ count(data.allowed) }}</dd>
+      </div>
+      <div class="surface">
+        <dt><app-icon name="blocked" class="blocked" />Bloquées</dt>
+        <dd>{{ count(data.blocked) }}</dd>
+      </div>
+      <div class="surface">
+        <dt><app-icon name="percent" />Taux de blocage</dt>
+        <dd>{{ rate(data.blockRate) }}</dd>
+      </div>
+    </dl>
+
+    <div class="overview">
+      <app-traffic-chart class="surface" [points]="data.timeline" />
+      <section class="surface network" aria-labelledby="network-title">
+        <h2 id="network-title">Réseau DNS</h2>
+        <dl>
+          <div>
+            <dt><app-icon name="clients" />Clients</dt>
+            <dd>{{ count(data.total_clients) }}</dd>
+          </div>
+          <div>
+            <dt><app-icon name="groups" />Groupes</dt>
+            <dd>{{ count(data.total_groups) }}</dd>
+          </div>
+          <div>
+            <dt><app-icon name="lists" />Listes actives</dt>
+            <dd>{{ count(data.active_lists) }}</dd>
+          </div>
+        </dl>
+      </section>
+    </div>
+
+    <div class="rankings">
+      <section class="surface" aria-labelledby="domains-title">
+        <h2 id="domains-title">Domaines les plus bloqués</h2>
+        <ol>
+          @for (item of data.top_blocked; track $index) {
+            <li>
+              <span>{{ item.domain }}</span>
+              <span class="meter" aria-hidden="true"
+                ><i [style.width.%]="(100 * item.hits) / data.top_blocked[0].hits"></i
+              ></span>
+              <strong>{{ count(item.hits) }}<span class="sr-only"> blocages</span></strong>
+            </li>
+          } @empty {
+            <li class="empty">Aucun domaine bloqué sur cette période.</li>
+          }
+        </ol>
+      </section>
+      <section class="surface" aria-labelledby="clients-title">
+        <h2 id="clients-title">Clients les plus actifs</h2>
+        <ol>
+          @for (item of data.top_clients; track $index) {
+            <li>
+              <span>{{ item.client_ip }}</span>
+              <span class="meter" aria-hidden="true"
+                ><i [style.width.%]="(100 * item.total) / data.top_clients[0].total"></i
+              ></span>
+              <strong>{{ count(item.total) }}<span class="sr-only"> requêtes</span></strong>
+            </li>
+          } @empty {
+            <li class="empty">Aucun client actif sur cette période.</li>
+          }
+        </ol>
+      </section>
+    </div>
+    <app-recent-queries [queries]="data.recent_queries" />
+  } @else if (loading()) {
+    <p role="status" class="surface message">Chargement du tableau de bord…</p>
+  } @else if (error()) {
+    <p role="alert" class="surface message"><app-icon name="info" />{{ error() }}</p>
+  } @else {
+    <p role="status" class="surface message">Aucune donnée disponible pour le moment.</p>
+  }
+</div>

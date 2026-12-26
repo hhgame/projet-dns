@@ -1,0 +1,38 @@
+<section class="surface" aria-labelledby="latest-title">
+  <h2 id="latest-title">Dernières requêtes DNS</h2>
+  @if (queries().length) {
+    <table aria-labelledby="latest-title">
+      <thead>
+        <tr>
+          <th scope="col">Date et heure</th>
+          <th scope="col">Client</th>
+          <th scope="col">Domaine</th>
+          <th scope="col">Type DNS</th>
+          <th scope="col">Décision</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (query of queries(); track $index) {
+          <tr>
+            @let instant = parse(query.timestamp);
+            <td>
+              <time [attr.datetime]="query.timestamp"
+                >{{ date(instant) }} <span>{{ time(instant) }}</span></time
+              >
+            </td>
+            <td>{{ query.client_ip }}</td>
+            <td>{{ query.domain }}</td>
+            <td>{{ query.qtype }}</td>
+            <td>
+              <span class="decision" [class.blocked]="query.action === 'BLOCKED'">
+                {{ query.action === 'BLOCKED' ? 'Bloquée' : 'Autorisée' }}
+              </span>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  } @else {
+    <p>Aucune requête DNS enregistrée sur cette période.</p>
+  }
+</section>

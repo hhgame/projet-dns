@@ -1,0 +1,157 @@
+:host {
+  display: block;
+}
+h2 {
+  padding: 1.125rem var(--pad);
+}
+p {
+  padding: 1rem var(--pad) 2rem;
+  text-align: center;
+  color: var(--muted);
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  table-layout: fixed;
+  font-size: 0.875rem;
+}
+
+th,
+td {
+  border-top: 1px solid var(--line);
+  padding: 0.75rem 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+th {
+  background: var(--section);
+  color: var(--heading);
+  font-weight: 580;
+}
+
+th:first-child,
+td:first-child {
+  padding-left: var(--pad);
+}
+th:first-child {
+  width: 14rem;
+}
+th:nth-child(2) {
+  width: 19%;
+}
+th:nth-child(4) {
+  width: 6rem;
+}
+th:last-child,
+td:last-child {
+  text-align: right;
+  padding-right: var(--pad);
+}
+th:last-child {
+  width: 8rem;
+}
+time span,
+td:nth-child(4) {
+  color: var(--muted);
+}
+time span {
+  margin-left: 0.25rem;
+}
+td:nth-child(3) {
+  font-weight: 550;
+}
+
+.decision {
+  display: inline-block;
+  min-width: 5.25rem;
+  padding: 0.1875rem 0.5rem;
+  text-align: center;
+  border-radius: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--accent) 75%, var(--heading));
+  background: var(--section);
+}
+.blocked {
+  color: #983d11;
+  background: #fdefe6;
+}
+:host-context(.dark) .blocked {
+  color: #ffbe98;
+  background: #422b21;
+}
+
+@media (max-width: 66rem) {
+  th:first-child {
+    width: 8.5rem;
+  }
+  time span {
+    display: block;
+    margin-left: 0;
+  }
+}
+@media (max-width: 57rem) {
+  thead {
+    position: absolute;
+    clip-path: inset(50%);
+    height: 1px;
+    width: 1px;
+    overflow: hidden;
+  }
+  table,
+  tbody {
+    display: block;
+  }
+  tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    padding: 0.875rem var(--pad);
+    border-top: 1px solid var(--line);
+  }
+  td,
+  td:first-child,
+  td:last-child {
+    padding: 0;
+    border: 0;
+  }
+  td:nth-child(3) {
+    grid-area: 1/1;
+  }
+  td:last-child {
+    grid-area: 1/2;
+  }
+  td:nth-child(2) {
+    grid-area: 2/1;
+  }
+  td:nth-child(4) {
+    grid-area: 2/2;
+    text-align: right;
+  }
+  td:first-child {
+    grid-area: 3/1/4/-1;
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+  time span {
+    display: inline;
+  }
+}
+
+@media (max-width: 22rem) {
+  td:nth-child(3) {
+    grid-column: 1/-1;
+  }
+  td:last-child {
+    grid-row: 2;
+  }
+  td:first-child {
+    grid-column: 1;
+  }
+  td:nth-child(4) {
+    grid-row: 3;
+  }
+}
