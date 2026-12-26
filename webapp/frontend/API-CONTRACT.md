@@ -1,37 +1,31 @@
-# Vigie DNS — contrat provisoire entre Angular et FastAPI
+# Vigie DNS — contrat d’interface Angular et FastAPI
 
-**État du 26 décembre 2026 · À valider avec le responsable du backend.**
+**Point d’avancement du 26 décembre 2026** · Frontend de référence `082bd53` · Contrat provisoire pour le développement de FastAPI.
 
-Les quinze opérations décrivent les échanges attendus par les services Angular. Le dépôt ne contient pas encore le serveur FastAPI ni son schéma OpenAPI. Les codes de succès indiqués sont proposés pour l’intégration. Les exemples sont fictifs.
+**Périmètre du premier raccordement** — Angular sait émettre **15 opérations HTTP**. Les sections 2 à 5 décrivent les requêtes codées et les réponses que l’interface sait lire. Le dépôt ne contient encore ni application FastAPI, ni schéma OpenAPI, ni configuration Nginx. Les statuts HTTP et les règles de calcul à convenir sont des propositions pour le serveur. Les exemples sont fictifs et indépendants, sauf mention contraire.
 
-## 1. Routes attendues par Angular
+**Travail ultérieur** — La section 6 propose des routes pour les trois écrans restants et distingue la piste de renouvellement de session. Aucun service Angular ne les appelle.
 
-| Méthode et chemin                                  | Appelant                   | Entrée                                              | Succès proposé                                                |
-| -------------------------------------------------- | -------------------------- | --------------------------------------------------- | ------------------------------------------------------------- |
-| `POST /api/auth/login`                             | Connexion administrateur   | JSON `username`, `password`                         | `200` avec identité et jeton                                  |
-| `POST /api/auth/logout`                            | Déconnexion administrateur | En-tête `Authorization: Bearer <jeton>`             | `204` sans corps                                              |
-| `GET /api/public/stats`                            | Statistiques globales      | Aucune                                              | `200` avec agrégats ou `204`                                  |
-| `GET /api/me/activity`                             | Mon activité               | Aucune, IP déterminée par le serveur                | `200` avec profil, compteurs et historique ou `204`           |
-| `GET /api/admin/stats`                             | Tableau de bord            | En-tête `Authorization: Bearer <jeton>`             | `200` avec compteurs, série, classements et requêtes ou `204` |
-| `GET /api/admin/logs`                              | Journaux DNS               | Jeton Bearer, pagination, ordre et filtres          | `200` avec `total` et `items` ou `204`                        |
-| `GET /api/admin/lists`                             | Listes de filtrage         | Jeton Bearer                                        | `200` avec un tableau de listes                               |
-| `POST /api/admin/lists`                            | Création d’une liste       | Jeton Bearer et JSON                                | `201` avec la liste créée                                     |
-| `PATCH /api/admin/lists/{id}`                      | Modification ou activation | Jeton Bearer, identifiant et JSON                   | `200` avec la liste mise à jour                               |
-| `DELETE /api/admin/lists/{id}`                     | Suppression d’une liste    | Jeton Bearer et identifiant                         | `204` sans corps                                              |
-| `GET /api/admin/lists/{id}/domains`                | Domaines de la liste       | Jeton Bearer, `q`, `offset`, `limit`                | `200` avec `total` et `items`                                 |
-| `POST /api/admin/lists/{id}/domains`               | Ajout d’un domaine         | Jeton Bearer et JSON `domain`                       | `201` avec la liste mise à jour                               |
-| `DELETE /api/admin/lists/{id}/domains/{domain_id}` | Retrait d’un domaine       | Jeton Bearer et identifiants                        | `200` avec la liste mise à jour                               |
-| `POST /api/admin/lists/{id}/import/preview`        | Aperçu d’import            | Jeton Bearer, fichier et type                       | `200` avec bilan, échantillon, erreurs et groupes             |
-| `POST /api/admin/lists/{id}/import`                | Remplacement confirmé      | Jeton Bearer, fichier, type, groupe et confirmation | `200` avec la liste mise à jour                               |
+[Avancement](#1-état-davancement) · [Inventaire et conventions](#2-contrat-des-opérations-appelées-par-angular) · [Session et lectures](#3-session-statistiques-activité-et-journaux) · [Listes et imports](#4-listes-domaines-et-imports) · [Erreurs](#5-erreurs-et-comportement-attendu) · [Propositions](#6-opérations-futures-à-valider) · [Intégration](#7-intégration-et-sécurité) · [Recette](#8-décisions-et-recette-commune)
 
-Les journaux et la consultation des domaines utilisent des paramètres de requête. Les statistiques publiques et l’activité personnelle sont accessibles sans session administrateur. Angular transmet le jeton pour les routes `/api/admin/` et la déconnexion.
+## 1. État d’avancement
 
-### Transport et déploiement
+Le portail est une application Angular 21.2 standalone rendue dans le navigateur, sans SSR. Il utilise TypeScript 5.9 strict, Angular Router, les signaux, les formulaires réactifs, `HttpClient`, RxJS 7.8 et CSS. Les tests utilisent Vitest, jsdom et `HttpTestingController`. Le projet se construit avec npm et Angular CLI. Voir [les dépendances](package.json), [les options TypeScript](tsconfig.json), [le démarrage](src/main.ts) et [les fournisseurs Angular](src/app/app.config.ts).
 
-- Les chemins commençant par `/api/` utilisent l’origine du navigateur. Les corps sont en JSON UTF-8, sauf les deux envois de fichier en `multipart/form-data`. Angular laisse le navigateur définir le `Content-Type` et le séparateur multipart. Chaque appel expire côté Angular après 10 secondes, ou 60 secondes pour les fichiers.
-- En production, servir le portail en HTTPS et acheminer `/api/` vers FastAPI via Nginx. Convenir de la conservation ou du retrait du préfixe pour éviter une duplication. Les erreurs de l’API doivent conserver leur statut HTTP, sans renvoyer le fichier `index.html` du portail. Voir [l’architecture du dépôt](../../docs/dns-proxy-guide.md).
-- Aucun proxy local n’est déclaré dans [angular.json](angular.json). Un processus FastAPI sur un autre port ne recevra pas automatiquement les appels. Pour l’essai complet, servir la compilation de production derrière le même point d’entrée que FastAPI, ou prévoir un proxy local équivalent.
-- Les six `GET` utilisent `cache: 'no-store'` dans le client. Prévoir aussi `Cache-Control: no-store` côté serveur pour la session, l’activité personnelle, le tableau de bord, les journaux DNS, les listes et leurs domaines. Exclure les mots de passe et les jetons des journaux.
+### Fonctionnalités et dépendances
+
+| Écran Angular                                          | État côté frontend                                                                                                                  | Dépendance attendue                                                                   |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `/` et page 404                                        | Accueil, navigation publique responsive, thèmes clair et sombre, gestion des URL inconnues                                          | Aucune                                                                                |
+| `/stats`                                               | Agrégats publics, répartition autorisées/bloquées et actualisation                                                                  | Statistiques globales anonymes                                                        |
+| `/me`                                                  | IP détectée, groupe, mode, compteurs, historique, recherche, filtre et pagination locale                                            | Profil et activité limités à l’IP source                                              |
+| `/login` et `/admin`                                   | Validation, connexion, navigation protégée, barre latérale, expiration et déconnexion                                               | Ouverture et révocation de session                                                    |
+| `/admin/dashboard`                                     | Indicateurs, évolution sur 24 h, domaines bloqués, clients actifs et dernières requêtes                                             | Un instantané administrateur                                                          |
+| `/admin/logs`                                          | Journaux en lecture seule, filtres, tri, pagination, actualisation et export CSV de la page                                         | Requêtes paginées et filtrées côté serveur                                            |
+| `/admin/lists`                                         | Recherche et filtres, création, modification, activation, suppression, consultation des domaines, ajout, retrait et import confirmé | Listes, domaines paginés, aperçu et remplacement transactionnel                       |
+| `/admin/exceptions`, `/admin/groups`, `/admin/clients` | Navigation et écran « Page en préparation » uniquement                                                                              | Écrans, services Angular et API à développer, y compris les associations groupe–liste |
+
+Les [routes publiques](src/app/app.routes.ts), le [menu administrateur](src/app/features/admin/admin-layout.ts) et les [routes administrateur](src/app/features/admin/admin.routes.ts) décrivent la navigation. Le détail des domaines reste dans `/admin/lists`. L’association à un groupe pendant l’import couvre ce seul parcours. La gestion générale des associations reste à développer.
 
 ### Choisir le mode de vérification
 
@@ -47,13 +41,57 @@ En développement, une connexion réussie ne valide donc pas FastAPI. Pour dépl
 
 Les remplacements de fichiers isolent les données fictives dans [le fournisseur d’authentification](src/app/core/auth/auth.provider.development.ts), [le fournisseur du tableau de bord](src/app/features/admin/dashboard/admin-stats.provider.demo.ts), [le fournisseur des journaux](src/app/features/admin/logs/admin-logs.provider.demo.ts), [le fournisseur des listes](src/app/features/admin/lists/admin-lists.provider.demo.ts), [le service des statistiques publiques](src/app/features/public/stats/public-stats.service.demo.ts) et [le service d’activité](src/app/features/public/my-activity/my-activity.service.demo.ts). Les composants et leurs modèles HTML affichent les valeurs reçues et l’indication du mode actif.
 
-## 2. Session administrateur
+Le mode se choisit à la compilation dans [angular.json](angular.json). `development` est le mode par défaut de `ng serve`. Sa session locale permet de naviguer, mais `adminToken()` ne fournit aucun jeton aux services HTTP. Les journaux et les listes s’arrêtent avant l’envoi. En `demo`, les modifications des listes restent en mémoire et disparaissent à la déconnexion ou au rechargement. Les simulations des différents écrans sont indépendantes.
+
+## 2. Contrat des opérations appelées par Angular
+
+| Méthode et chemin                                                                             | Appelant                   | Entrée                                              | Succès proposé                                                |
+| --------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------------------- | ------------------------------------------------------------- |
+| [`POST /api/auth/login`](#post-apiauthlogin)                                                  | Connexion administrateur   | JSON `username`, `password`                         | `200` avec identité et jeton                                  |
+| [`POST /api/auth/logout`](#post-apiauthlogout)                                                | Déconnexion administrateur | En-tête `Authorization: Bearer <jeton>`             | `204` sans corps                                              |
+| [`GET /api/public/stats`](#get-apipublicstats)                                                | Statistiques globales      | Aucune                                              | `200` avec agrégats ou `204`                                  |
+| [`GET /api/me/activity`](#get-apimeactivity)                                                  | Mon activité               | Aucune, IP déterminée par le serveur                | `200` avec profil, compteurs et historique ou `204`           |
+| [`GET /api/admin/stats`](#get-apiadminstats)                                                  | Tableau de bord            | En-tête `Authorization: Bearer <jeton>`             | `200` avec compteurs, série, classements et requêtes ou `204` |
+| [`GET /api/admin/logs`](#get-apiadminlogs)                                                    | Journaux DNS               | Jeton Bearer, pagination, ordre et filtres          | `200` avec `total` et `items` ou `204`                        |
+| [`GET /api/admin/lists`](#get-apiadminlists)                                                  | Listes de filtrage         | Jeton Bearer                                        | `200` avec un tableau de listes                               |
+| [`POST /api/admin/lists`](#post-apiadminlists)                                                | Création d’une liste       | Jeton Bearer et JSON                                | `201` avec la liste créée                                     |
+| [`PATCH /api/admin/lists/{id}`](#patch-apiadminlistsid)                                       | Modification ou activation | Jeton Bearer, identifiant et JSON                   | `200` avec la liste mise à jour                               |
+| [`DELETE /api/admin/lists/{id}`](#delete-apiadminlistsid)                                     | Suppression d’une liste    | Jeton Bearer et identifiant                         | `204` sans corps                                              |
+| [`GET /api/admin/lists/{id}/domains`](#get-apiadminlistsiddomains)                            | Domaines de la liste       | Jeton Bearer, `offset`, `limit`, `q` facultatif     | `200` avec `total` et `items`                                 |
+| [`POST /api/admin/lists/{id}/domains`](#post-apiadminlistsiddomains)                          | Ajout d’un domaine         | Jeton Bearer et JSON `domain`                       | `201` avec la liste mise à jour                               |
+| [`DELETE /api/admin/lists/{id}/domains/{domain_id}`](#delete-apiadminlistsiddomainsdomain_id) | Retrait d’un domaine       | Jeton Bearer et identifiants                        | `200` avec la liste mise à jour                               |
+| [`POST /api/admin/lists/{id}/import/preview`](#post-apiadminlistsidimportpreview)             | Aperçu d’import            | Jeton Bearer, fichier et type                       | `200` avec bilan, échantillon, erreurs et groupes             |
+| [`POST /api/admin/lists/{id}/import`](#post-apiadminlistsidimport)                            | Remplacement confirmé      | Jeton Bearer, fichier, type, groupe et confirmation | `200` avec la liste mise à jour                               |
+
+Seuls les journaux et la consultation des domaines utilisent des paramètres de requête. Les statistiques publiques et l’activité personnelle sont accessibles sans session administrateur. Angular transmet le jeton pour les routes `/api/admin/` et la déconnexion.
+
+### Conventions communes
+
+- Les chemins sont relatifs à la même origine, sans barre finale. Chaque identifiant entre accolades est un paramètre de chemin **obligatoire**. Sauf indication contraire, aucun paramètre de requête ni aucun corps n’est envoyé. Pour les requêtes sans corps, ne pas sérialiser `null` ni `{}`.
+- Les corps JSON utilisent `application/json` en UTF-8. Les deux appels d’import utilisent `multipart/form-data` en entrée et du JSON en sortie. Une réponse `204` ne contient aucun corps.
+- **Accès administrateur** — Toutes les opérations sous `/api/admin/` exigent `Authorization: Bearer <access_token>` et le rôle exact `ADMIN`. Cette règle vaut aussi pour les propositions de la section 6. Les contrôles sont à effectuer par FastAPI avant toute lecture ou écriture.
+- Les champs des objets sont obligatoires sauf mention « facultatif » ou règle particulière de mise à jour. Un champ nullable doit être présent même si sa valeur est `null`. Les énumérations sont des chaînes sensibles à la casse. Ne pas envelopper les objets ou tableaux de réponse dans un champ supplémentaire.
+- Les paramètres d’URL sont transmis sous forme de texte. Dans le JSON, envoyer de vrais nombres et booléens. Les dates s’échangent sous forme de chaînes ISO 8601 avec fuseau, de préférence en UTC (`2026-12-26T10:14:22Z`). L’affichage est local.
+- Les **erreurs communes** sont `401` pour une session requise absente, invalide ou expirée, `403` pour un rôle insuffisant, `422` pour des paramètres ou un corps invalides et `5xx` pour une erreur du serveur. Les cas propres à chaque opération figurent dans sa fiche. Voir la section 5 pour le format et les réactions du portail.
+
+| Type utilisé ci-dessous   | Représentation à fournir                                                                                                                                          |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identifiant               | Entier JSON de 1 à 9 007 199 254 740 991. Les colonnes PostgreSQL sont des `BIGINT`. Toute valeur plus grande impose un changement coordonné des modèles Angular. |
+| Compteur                  | Entier JSON compris entre 0 et la même borne supérieure.                                                                                                          |
+| IP                        | Chaîne IPv4 ou IPv6 canonique sans masque. Pour les colonnes `INET`, utiliser une représentation d’adresse hôte.                                                  |
+| Mode, type de liste       | Chaîne `blacklist` ou `whitelist`.                                                                                                                                |
+| Décision DNS              | Chaîne `ALLOWED` ou `BLOCKED`.                                                                                                                                    |
+| Nom de domaine enregistré | Chaîne ASCII normalisée selon les règles d’import de la section 4. Les journaux relatent les noms effectivement observés.                                         |
+
+**Pagination côté serveur** — Pour les journaux et les domaines, calculer `total` après application des filtres et avant découpage. Angular attend exactement `min(10, max(0, total - offset))` éléments dans `items`, avec des identifiants distincts. Faire les deux lectures sur un état cohérent. Si une page après la première est devenue vide, le client redemande une fois la première page.
+
+## 3. Session, statistiques, activité et journaux
 
 ### POST /api/auth/login
 
 [Service HTTP](src/app/core/auth/auth-api.ts) · [Validation de la session](src/app/core/auth/auth.service.ts) · [Formulaire](src/app/features/public/login/login.ts)
 
-**Corps JSON obligatoire**, sans en-tête d’autorisation.
+Ouvrir une session administrateur. Accès public, aucun paramètre d’URL ni en-tête d’autorisation. Le corps JSON contient les deux chaînes obligatoires `username` et `password`. Les valeurs entre chevrons sont à substituer uniquement lors des essais.
 
 ```json
 {
@@ -62,7 +100,7 @@ Les remplacements de fichiers isolent les données fictives dans [le fournisseur
 }
 ```
 
-Le formulaire retire les espaces aux extrémités de `username` et accepte de 3 à 64 caractères. Il envoie `password` tel quel, de 8 à 128 caractères. Ces limites sont à confirmer pour les comptes existants. Un modèle de requête JSON est attendu côté FastAPI. Une route utilisant uniquement [OAuth2PasswordRequestForm](https://fastapi.tiangolo.com/tutorial/security/simple-oauth2/) attendrait des données de formulaire et nécessiterait une adaptation.
+Le formulaire retire les espaces aux extrémités de `username` et accepte de 3 à 64 caractères. Il envoie `password` tel quel, de 8 à 128 caractères. Ces limites sont à confirmer pour les futurs comptes. Un modèle de requête JSON est attendu côté FastAPI. Une route utilisant uniquement [OAuth2PasswordRequestForm](https://fastapi.tiangolo.com/tutorial/security/simple-oauth2/) attendrait des données de formulaire et nécessiterait une adaptation.
 
 **Réponse proposée · 200 OK**
 
@@ -71,34 +109,41 @@ Le formulaire retire les espaces aux extrémités de `username` et accepte de 3 
   "username": "operateur",
   "role": "ADMIN",
   "token_type": "Bearer",
-  "access_token": "jeton-fictif-pour-exemple",
+  "access_token": "<jeton-fictif>",
   "expires_in": 900
 }
 ```
 
-Les cinq champs sont obligatoires. L’identifiant est une chaîne non vide, le rôle vaut exactement `ADMIN`, le type vaut `Bearer` et le jeton est une chaîne non vide sans espaces. `expires_in` est une durée entière de 1 à 86 400 secondes à partir de la réception. Les 900 secondes de l’exemple correspondent à la simulation.
+Les cinq champs sont obligatoires. `username` est une chaîne non vide, le rôle vaut exactement `ADMIN`, le type vaut `Bearer` et le jeton est une chaîne non vide sans espaces. `expires_in` est une durée entière de 1 à 86 400 secondes à partir de la réception. Les 900 secondes de l’exemple correspondent à la simulation.
 
-**Écart avec le PDF Personne 2.** Une réponse limitée à `access_token` et `token_type` est refusée par Angular. Le frontend ne décode pas les champs d’un JWT. Il conserve le jeton en mémoire dans l’onglet, sans stockage persistant ni renouvellement. Un rechargement exige une nouvelle connexion. L’expiration locale ferme la session, y compris si l’utilisateur est actif.
+**Compatibilité** — Une réponse limitée à `access_token` et `token_type` est refusée par Angular. Le frontend ne décode pas les champs d’un JWT. Il conserve le jeton en mémoire dans l’onglet, sans stockage persistant ni renouvellement. Un rechargement exige une nouvelle connexion. L’expiration locale ferme la session, y compris si l’utilisateur est actif.
+
+**Erreurs** — `401` pour des identifiants refusés, `403` pour un rôle non autorisé, `422` pour un corps invalide, `429` en cas de tentatives trop nombreuses. Une réponse de succès incomplète empêche l’ouverture de session.
 
 ### POST /api/auth/logout
 
-Le client envoie `Authorization: Bearer <access_token>` sans corps. Le serveur doit révoquer le jeton. **Réponse proposée · 204 No Content**, sans JSON. Confirmer le comportement si le jeton est déjà révoqué ou expiré.
+Fermer la session administrateur courante. Aucun paramètre d’URL. Le client envoie `Authorization: Bearer <access_token>` sans corps. Le serveur doit révoquer le jeton. **Réponse proposée · 204 No Content**, sans JSON. Confirmer le comportement si le jeton est déjà révoqué ou expiré.
 
 Angular ferme la session locale immédiatement, même en cas d’erreur réseau. Dans ce cas, la révocation serveur reste à confirmer. Un rechargement ou une expiration locale ne déclenche pas cette requête. Les futurs contrôles d’administration devront vérifier l’autorisation côté serveur à chaque requête, indépendamment des guards Angular. Voir les [recommandations OWASP pour les API REST](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
 
-## 3. Statistiques, activité, journaux et listes
+```http
+POST /api/auth/logout
+Authorization: Bearer <access_token>
+```
+
+**Erreurs** — Prévoir `401` pour un jeton invalide, `403` en cas de refus et `5xx` si la révocation échoue. L’interface ne réessaie pas automatiquement.
 
 ### Règles communes aux trois réponses statistiques
 
 Les compteurs sont des entiers JSON de 0 à 9 007 199 254 740 991, sans guillemets. `total = allowed + blocked`. Les réponses incohérentes sont rejetées. Le champ `block_rate` est facultatif. S’il est fourni, on propose un pourcentage entre 0 et 100. Angular recalcule toujours le taux à partir des volumes. Si `total` vaut zéro, le taux est indéfini et le serveur peut omettre `block_rate`.
 
-Une réponse `204` sans corps ou `200` avec `null` signifie qu’aucune donnée n’est disponible. Préférer `200` avec des compteurs nuls lorsque le profil ou la configuration restent connus. Le frontend affiche l’heure locale de réception des données. La période de calcul reste à convenir.
+Une réponse `204` sans corps ou `200` avec `null` signifie qu’aucune donnée n’est disponible. Préférer `200` avec des compteurs nuls lorsque le profil ou la configuration restent connus. Le frontend affiche l’heure locale de réception des données. Aucun de ces appels ne transmet de période. Le tableau de bord affiche explicitement « 24 dernières heures ». Pour les deux écrans publics, la période reste à fixer. Calculer les volumes à partir des décisions de `query_logs.action`.
 
 ### GET /api/public/stats
 
 [Service](src/app/features/public/stats/public-stats.service.ts) · [Modèle et contrôles](src/app/features/public/stats/public-stats.model.ts)
 
-Aucun filtre, aucune IP, aucun en-tête d’autorisation. **Réponse proposée · 200 OK**
+Fournir les volumes du réseau et les compteurs de filtrage. Accès public, sans paramètres, corps ni jeton. **Réponse proposée · 200 OK**
 
 ```json
 {
@@ -113,13 +158,15 @@ Aucun filtre, aucune IP, aucun en-tête d’autorisation. **Réponse proposée �
 
 Les cinq compteurs sont requis. `active_lists` compte les listes actives et `total_domains` les domaines filtrés. Confirmer si le calcul porte sur les listes activées ou seulement celles appliquées à un groupe, comment dédupliquer les domaines et comment traiter listes blanches et exceptions.
 
-**Confidentialité.** L’API publique doit retourner uniquement ces agrégats. Exclure les IP, journaux, noms de domaines et classements `top_allowed` ou `top_blocked` proposés dans le PDF. Angular ignore les champs supplémentaires, mais ils resteraient visibles dans la réponse réseau. Utiliser un [modèle de réponse FastAPI](https://fastapi.tiangolo.com/tutorial/response-model/) dédié.
+**Confidentialité.** L’API publique doit retourner uniquement ces agrégats. Exclure les IP, journaux, noms de domaines et classements `top_allowed` ou `top_blocked`. Angular ignore les champs supplémentaires, mais ils resteraient visibles dans la réponse réseau. Utiliser un [modèle de réponse FastAPI](https://fastapi.tiangolo.com/tutorial/response-model/) dédié.
+
+**Absence et erreurs** — `204` si aucun instantané n’est disponible. `5xx` si la lecture a échoué. En cas d’échec de l’actualisation, Angular conserve les derniers agrégats valides.
 
 ### GET /api/me/activity
 
 [Service](src/app/features/public/my-activity/my-activity.service.ts) · [Modèle et contrôles](src/app/features/public/my-activity/activity.model.ts) · [Recherche et pagination](src/app/features/public/my-activity/activity-history.ts)
 
-Le navigateur ne fournit aucun sélecteur d’appareil. Les filtres de domaine et de décision et la pagination de 10 lignes sont locaux. Aucun `ip`, `client_ip`, `limit`, `offset` ou `page` n’est envoyé. **Réponse proposée · 200 OK**
+Fournir le profil et l’activité de la source HTTP. Accès sans session administrateur, sans paramètre ni corps. Le navigateur ne fournit aucun sélecteur d’appareil. Les filtres de domaine et de décision et la pagination de 10 lignes sont locaux. Aucun `ip`, `client_ip`, `limit`, `offset` ou `page` n’est envoyé. **Réponse proposée · 200 OK**
 
 ```json
 {
@@ -158,9 +205,11 @@ Le navigateur ne fournit aucun sélecteur d’appareil. Les filtres de domaine e
 | `logs[].action`                 | Valeur exacte `ALLOWED` ou `BLOCKED`.                                                                                                                                               |
 | `logs[].client_ip`              | Facultatif et redondant. S’il existe, chaque texte doit être identique à `client_ip` en tête de réponse, sinon Angular rejette toute la réponse.                                    |
 
-Le PDF et la démonstration proposent les 100 dernières requêtes. Le service HTTP accepte la liste reçue sans imposer cette limite. La recherche porte donc uniquement sur les lignes renvoyées. Une pagination côté serveur ferait évoluer ce contrat.
+La démonstration conserve au maximum 100 requêtes récentes. Le service HTTP accepte la liste reçue sans imposer cette limite. La recherche porte donc uniquement sur les lignes renvoyées. Une pagination côté serveur ferait évoluer ce contrat.
 
-**Isolation des appareils.** FastAPI doit déterminer la source, puis restreindre à cette source le profil, les compteurs et les journaux avant leur transmission. Ne jamais utiliser un paramètre fourni par le navigateur pour choisir l’IP. Derrière Nginx, n’accepter les informations de transfert que des [mandataires de confiance](https://fastapi.tiangolo.com/advanced/behind-a-proxy/). Vérifier que l’adresse observée par l’API correspond à celle des journaux DNS. Une IP partagée ou réattribuée ne garantit pas l’identité d’un appareil. Si la source ne peut pas être distinguée, convenir d’une réponse sans historique, par exemple `403`.
+**Source des données** — Déterminer le groupe actuel par égalité entre l’IP observée et `clients.ip_address`, puis par `clients.group_id`. À défaut de client, prendre le groupe avec `is_default = true`. Restreindre les compteurs et les lignes de `query_logs` à cette même IP avant de répondre. Le profil courant peut différer du groupe historique d’une requête.
+
+**Absence et erreurs** — Préférer `200` avec le profil, des zéros et `logs: []` pour une IP connue sans trafic. Réserver `204` à l’absence d’instantané, `403` à une source impossible à isoler et `5xx` à une panne. Angular retire l’activité précédente sur erreur. Voir la section 7 pour le traitement des IP partagées.
 
 ### GET /api/admin/stats
 
@@ -223,7 +272,13 @@ Tous les champs sont requis sauf `block_rate`. Les horodatages suivent le format
 
 Les quatre tableaux peuvent être vides (`[]`). Angular trie la série par heure et limite chaque classement et l’historique à cinq lignes. Si le réseau est configuré sans trafic, conserver les compteurs de configuration et renvoyer des volumes nuls. Le taux s’affiche alors sous la forme « — ». Réserver `204` à l’absence d’instantané.
 
-**À valider par rapport au PDF Personne 2.** Ajouter `total_clients`, `total_groups`, `timeline` et `recent_queries` à cette réponse. Le tableau de bord n’exploite pas `total_domains`, `top_allowed` ni `top_reasons`.
+**Types et contraintes supplémentaires** — Les six compteurs de premier niveau et les champs numériques des tableaux sont des entiers. Chaque `timeline[]` contient une date `timestamp` et les compteurs `allowed`, `blocked`. Deux tranches successives doivent être espacées exactement de 3 600 000 ms après tri. Pour une fenêtre glissante de 24 h, proposer 24 intervalles contigus à partir de l’instant de lecture moins 24 h.
+
+- `top_blocked[]` contient `domain` (chaîne non vide) et `hits` (de 1 au nombre global de blocages).
+- `top_clients[]` contient `client_ip` (IP), `total` (de 1 au total global) et `blocked` (de 0 au total de cette IP). Les nombres autorisés et bloqués par IP ne peuvent dépasser les volumes globaux correspondants.
+- La longueur de `recent_queries` ne dépasse pas `total`. Les champs `client_ip`, `domain`, `qtype`, `timestamp` et `action` sont obligatoires. Les classements portent sur les IP observées dans les journaux, y compris les clients sans fiche dans `clients`.
+
+**Erreurs** — `401`, `403`, `5xx`. Une série incohérente entraîne le rejet de tout l’instantané.
 
 ### GET /api/admin/logs
 
@@ -231,7 +286,7 @@ Les quatre tableaux peuvent être vides (`[]`). Angular trie la série par heure
 
 Lecture seule, sans corps, avec `Authorization: Bearer <access_token>`. FastAPI vérifie à chaque lecture la validité du jeton et le rôle `ADMIN` avant de calculer le total ou de retourner les entrées. Ne pas exposer les journaux aux routes publiques. Le [schéma PostgreSQL](../../database/migrations/001_initial_schema.sql) attribue au rôle `dns_backend` le droit de lecture sur `query_logs`.
 
-**Paramètres de requête proposés**
+**Paramètres de requête** — `limit` et `offset` sont des entiers et `order` une chaîne. Ces trois paramètres sont toujours fournis et proposés comme obligatoires. Les autres paramètres sont des chaînes facultatives.
 
 | Paramètre    | Valeur transmise                                                                                                                                                                |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -244,7 +299,7 @@ Lecture seule, sans corps, avec `Authorization: Bearer <access_token>`. FastAPI 
 | `action`     | Facultatif. Décision exacte `ALLOWED` ou `BLOCKED`.                                                                                                                             |
 | `from`, `to` | Bornes facultatives ISO 8601 UTC. `from` inclus, `to` exclu. Le navigateur convertit le début du premier jour local et le début du lendemain du dernier jour local sélectionné. |
 
-Angular omet les filtres vides. Les filtres se cumulent avec un ET logique. La recherche de texte ignore la casse. Les caractères `%` et `_` doivent rester littéraux. Le serveur applique les filtres, compte les lignes correspondantes, trie, puis extrait la page. Un changement de filtre ou de tri ramène à la première page. L’actualisation conserve la page et les critères. Éviter de consigner les paramètres contenant des IP ou des domaines dans les journaux HTTP.
+Angular omet les filtres vides. Les filtres se cumulent avec un ET logique. La recherche de texte ignore la casse. Les caractères `%` et `_` doivent rester littéraux. Le serveur applique les filtres, compte les lignes correspondantes, trie, puis extrait la page. Angular attend 300 ms après la dernière saisie avant d’envoyer les critères. Un changement de filtre ou de tri ramène à la première page. L’actualisation conserve la page et les critères. Éviter de consigner les paramètres contenant des IP ou des domaines dans les journaux HTTP.
 
 Exemple de lecture filtrée pour une journée UTC avec deux résultats.
 
@@ -288,27 +343,31 @@ Authorization: Bearer <access_token>
 - `total` désigne le nombre de correspondances sur toutes les pages. `items` contient exactement les lignes de la page, au plus `limit`. Utiliser le même instantané pour le calcul du total et la lecture. Sans résultat, préférer `{"total":0,"items":[]}`. Une réponse `204` sans corps est aussi traitée comme vide. Si une page au-delà de la première disparaît, Angular redemande une fois la première page.
 - Les neuf champs de chaque entrée sont obligatoires. `id` est un entier positif unique représentable exactement en JavaScript. Les autres champs sont des chaînes non vides, sauf `reason` qui peut être vide et `matched_list_name` qui peut être nul. Le nom de groupe et la liste proviennent des valeurs historiques de [la requête enregistrée par le proxy](../../dns-proxy/db.py).
 - Pour une décision `ALLOWED`, Angular affiche « — » comme liste de blocage, même en présence d’une exception ou d’une liste blanche. Pour `BLOCKED`, il affiche `matched_list_name` ou, en l’absence de nom, « Hors liste blanche » pour `whitelist:not-allowed` et « Non renseignée » pour les autres motifs.
-- **Écart avec le PDF Personne 2.** Le tableau brut et la limite de 200 lignes sont remplacés par une réponse paginée. Le filtre `reason` envisagé dans le PDF n’est pas envoyé. Le nom de la liste est fourni séparément.
+- Le service n’envoie pas de filtre `reason`. Les clés étrangères historiques `group_id` et `matched_list_id` peuvent être nulles. Lire `group_name` et `matched_list_name` dans `query_logs` pour éviter de perdre les noms après un renommage ou une suppression.
 
 **Export CSV local.** Le [générateur CSV](src/app/features/admin/logs/logs-csv.ts) reprend les huit colonnes visibles, en séparant date et heure locales. Il exporte uniquement la page courante dans son ordre d’affichage, sans requête supplémentaire, identifiant interne, motif brut ou jeton. L’export utilise UTF-8 avec BOM, des points-virgules et des champs entre guillemets. Les guillemets internes sont doublés, les contrôles et sauts de ligne remplacés par des espaces et les débuts de formule neutralisés par une apostrophe. Tenir compte des [limites de ces protections dans les tableurs décrites par OWASP](https://owasp.org/www-community/attacks/CSV_Injection), en particulier après réenregistrement. Le fichier contient des IP et des domaines et doit rester réservé aux administrateurs.
+
+**Erreurs** — `401`, `403`, `422` pour une pagination, un tri, une décision ou un intervalle invalide, `5xx` en cas d’échec de lecture. L’interface retire les lignes et désactive l’export.
+
+## 4. Listes, domaines et imports
 
 ### Listes de filtrage
 
 [Service HTTP](src/app/features/admin/lists/admin-lists.service.ts) · [Modèles et contrôles](src/app/features/admin/lists/admin-lists.model.ts) · [Formulaire](src/app/features/admin/lists/list-dialog.ts) · [Schéma PostgreSQL](../../database/migrations/001_initial_schema.sql)
 
-Les quatre opérations exigent `Authorization: Bearer <access_token>` et un contrôle du rôle `ADMIN` par FastAPI. Elles portent uniquement sur les métadonnées des listes. Aucun téléchargement, import de fichier, changement de groupe ni ajout de domaine n’est déclenché. Les exemples ci-dessous décrivent une proposition à valider avec le backend.
+Les quatre opérations exigent `Authorization: Bearer <access_token>` et un contrôle du rôle `ADMIN` par FastAPI. L’objet **Liste** retourné par le serveur contient les sept champs suivants. Les cinq champs modifiables sont `name`, `list_type`, `source_type`, `source_url` et `enabled`.
 
 | Champ          | Règles proposées                                                                                                                                                                                                             |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`           | Identifiant généré par PostgreSQL, entier positif représentable exactement en JavaScript. Lecture seule.                                                                                                                     |
-| `name`         | Nom obligatoire, après suppression des espaces aux extrémités. Unicité dans toute la table `lists`. La comparaison distingue les majuscules des minuscules, comme la contrainte `UNIQUE` actuelle.                           |
+| `name`         | Chaîne non vide après suppression des espaces aux extrémités. Unicité dans toute la table `lists`. La comparaison distingue les majuscules des minuscules, comme la contrainte `UNIQUE` actuelle.                            |
 | `list_type`    | Valeur exacte `blacklist` ou `whitelist`.                                                                                                                                                                                    |
 | `source_type`  | Valeur exacte `local` ou `remote`. Valeur initiale `local`.                                                                                                                                                                  |
 | `source_url`   | Chaîne ou `null` en base. Pour les écritures du formulaire, envoyer `null` en mode local et exiger une URL HTTP ou HTTPS absolue sans identifiants en mode distant. Cette règle supplémentaire est à confirmer côté FastAPI. |
 | `enabled`      | Booléen, initialement `true`. Une liste activée doit encore être associée à un groupe compatible pour être utilisée par le proxy.                                                                                            |
 | `domain_count` | Entier positif ou nul, calculé côté backend en comptant les lignes de `domains` par `list_id`, y compris zéro pour les listes vides. Lecture seule.                                                                          |
 
-La table `lists` contient aussi `created_at` et `updated_at`. Ces horodatages sont gérés par le serveur. Le frontend ne les envoie pas. Le serveur doit maintenir `updated_at` à chaque modification.
+La table `lists` contient aussi `created_at` et `updated_at`. Ces horodatages sont gérés par le serveur. Le frontend ne les envoie pas. Le serveur doit maintenir `updated_at` à chaque modification. L’URL distante indique la provenance de la liste. Aucun téléchargement ni mécanisme de synchronisation périodique n’est implémenté par le portail. Les contraintes d’URL viennent du formulaire, la colonne SQL accepte du texte ou `NULL`.
 
 ### GET /api/admin/lists
 
@@ -339,9 +398,11 @@ Sans corps ni paramètres. La recherche par nom ou provenance affichée et les f
 ]
 ```
 
+Un `id` ou un `name` en double invalide le tableau. **Erreurs** — `401`, `403`, `5xx`.
+
 ### POST /api/admin/lists
 
-Les cinq champs modifiables sont envoyés en JSON. Le serveur génère l’identifiant et crée la liste vide sans l’associer automatiquement à un groupe.
+Créer une liste. Sans paramètre d’URL. Les cinq champs modifiables sont obligatoires dans le JSON du formulaire. Le serveur génère l’identifiant et crée la liste vide sans l’associer automatiquement à un groupe.
 
 ```json
 {
@@ -367,9 +428,11 @@ Les cinq champs modifiables sont envoyés en JSON. Le serveur génère l’ident
 }
 ```
 
+**Erreurs** — `401`, `403`, `409` pour un nom déjà pris, `422` pour des champs invalides ou une provenance incohérente.
+
 ### PATCH /api/admin/lists/{id}
 
-L’identifiant de la liste figure dans le chemin. Appliquer uniquement les champs présents et distinguer un champ absent de `source_url: null`. Le formulaire envoie les cinq champs modifiables ensemble. Une modification de provenance conserve les domaines existants.
+Exemple sur `PATCH /api/admin/lists/23`. `id` est l’identifiant de la liste. Aucun paramètre de requête. Le corps JSON est obligatoire. Accepter au minimum les deux formes envoyées par Angular. Appliquer uniquement les champs présents et distinguer un champ absent de `source_url: null`. Le formulaire envoie les cinq champs modifiables ensemble. Une modification de provenance conserve les domaines existants.
 
 ```json
 {
@@ -401,25 +464,29 @@ L’interrupteur d’état envoie uniquement un booléen explicite pour éviter 
 }
 ```
 
+**Erreurs** — `401`, `403`, `404` si la liste a disparu, `409` en cas de doublon ou de changement de type incompatible avec des groupes ou des exceptions existants, `422` pour un corps vide ou invalide. Le refus des changements incompatibles est à valider avec le backend.
+
 ### DELETE /api/admin/lists/{id}
 
-Après confirmation explicite, sans corps. **Réponse proposée · 204 No Content**. La suppression en cascade concerne les domaines, les exceptions liées à cette liste et les associations dans `group_lists`. Les groupes et exceptions globales sont conservés. PostgreSQL conserve également les journaux et l’historique des imports, avec mise à `NULL` des références à la liste supprimée.
+Exemple sur `DELETE /api/admin/lists/23`. Supprimer la liste désignée par `id` après confirmation explicite dans le portail. Aucun paramètre de requête ni corps. **Réponse proposée · 204 No Content**, sans JSON. La suppression en cascade concerne les domaines, les exceptions liées à cette liste et les associations dans `group_lists`. Les groupes et exceptions globales sont conservés. PostgreSQL conserve également les journaux et l’historique des imports, avec mise à `NULL` des références à la liste supprimée.
 
 La page attend la réussite de chaque écriture avant de modifier les lignes affichées. Les opérations échouées ne sont pas rejouées automatiquement. En mode `demo`, les modifications résident uniquement en mémoire et sont réinitialisées lors de la déconnexion ou du rechargement.
 
+**Erreurs** — `401`, `403`, `404` si la liste n’existe plus, `422` pour un identifiant invalide.
+
 ### Domaines et imports de listes existantes
 
-Les cinq opérations suivantes exigent le rôle `ADMIN` et le jeton Bearer. Interpréter `{id}` comme l’identifiant positif de la liste existante. Vérifier les droits et l’existence de la liste à chaque appel. Les noms et les identifiants de domaine sont propres à cette liste. Seul FastAPI écrit dans PostgreSQL.
+Les cinq opérations suivantes exigent le rôle `ADMIN` et le jeton Bearer. Interpréter `{id}` comme l’identifiant positif de la liste existante. Vérifier les droits et l’existence de la liste à chaque appel. L’identifiant `domains.id` désigne une ligne. Pour un retrait, vérifier aussi `domains.list_id`. Les règles de validation côté client sont dans [le modèle des domaines](src/app/features/admin/lists/domains/domains.model.ts) et [la boîte de dialogue d’import](src/app/features/admin/lists/domains/domain-import.ts).
 
 ### GET /api/admin/lists/{id}/domains
 
 Sans corps. La recherche et la pagination s’effectuent côté serveur.
 
-| Paramètre | Valeur envoyée                                                                                                                                      |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `limit`   | `10` domaines par page.                                                                                                                             |
-| `offset`  | Nombre de domaines à sauter, à partir de `0`.                                                                                                       |
-| `q`       | Facultatif. Sous-chaîne littérale du domaine normalisé, sans distinction de casse. Les espaces de début et de fin sont retirés. Champ omis si vide. |
+| Paramètre | Valeur envoyée                                                                                                                                              |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `limit`   | Entier obligatoire. `10` domaines par page.                                                                                                                 |
+| `offset`  | Entier obligatoire. Nombre de domaines à sauter, à partir de `0`.                                                                                           |
+| `q`       | Chaîne facultative. Sous-chaîne littérale du domaine normalisé, sans distinction de casse. Les espaces de début et de fin sont retirés. Champ omis si vide. |
 
 **Réponse proposée · 200 OK** pour `/api/admin/lists/22/domains?limit=10&offset=0&q=ads`.
 
@@ -435,34 +502,73 @@ Sans corps. La recherche et la pagination s’effectuent côté serveur.
 
 `total` compte les résultats **après filtrage et avant pagination**. Trier par domaine ASCII croissant puis par identifiant. Fournir une page complète dans la limite des résultats restants. Si la position demandée dépasse les résultats, conserver le total et renvoyer `items: []`. Pour une liste vide, renvoyer `{"total":0,"items":[]}`. Une recherche ne change jamais le compteur global.
 
+Chaque élément contient un `id` (identifiant) et un `domain` (chaîne canonique). Les deux doivent être uniques dans la page. Un corps JSON est attendu même pour une page vide. **Erreurs** — `401`, `403`, `404` pour une liste absente, `422` pour des paramètres invalides.
+
 ### POST /api/admin/lists/{id}/domains
 
-Corps JSON pour ajouter un domaine. Angular effectue une prévalidation et transmet la saisie sans les espaces externes. Le serveur doit normaliser le nom comme le DNS Proxy et garantir l’unicité sur `(list_id, domain)`, y compris lors de deux ajouts simultanés.
+Exemple sur `POST /api/admin/lists/22/domains`. Aucun paramètre de requête. Le corps JSON doit contenir `domain`, chaîne non vide représentant un seul nom. Angular effectue une prévalidation et transmet la saisie sans les espaces externes. Le serveur doit normaliser le nom comme le DNS Proxy et garantir l’unicité sur `(list_id, domain)`, y compris lors de deux ajouts simultanés.
 
 ```json
 { "domain": "Münich.Example." }
 ```
 
-**Réponse proposée · 201 Created** avec l’objet liste complet, au même format que chaque élément de `GET /api/admin/lists`. Le nouveau domaine est stocké sous la forme `xn--mnich-kva.example`. Refuser les doublons dans la même liste avec `409` et les noms invalides avec `422`. Le même domaine peut exister dans une autre liste.
+**Réponse proposée · 201 Created** avec l’objet liste complet, au même format que chaque élément de `GET /api/admin/lists`. Le nouveau domaine est stocké sous la forme `xn--mnich-kva.example`. Le même domaine peut exister dans une autre liste.
+
+```json
+{
+  "id": 22,
+  "name": "Annonces",
+  "list_type": "blacklist",
+  "source_type": "remote",
+  "source_url": "https://dns.example/ads.txt",
+  "enabled": false,
+  "domain_count": 1551
+}
+```
+
+**Erreurs** — `401`, `403`, `404` pour une liste absente, `409` pour un doublon après normalisation, `422` pour un nom invalide.
 
 ### DELETE /api/admin/lists/{id}/domains/{domain_id}
 
-Sans corps. Après confirmation, supprimer uniquement la ligne de `domains` qui correspond aux deux identifiants. Renvoyer `404` si la ligne est absente ou appartient à une autre liste. Le retrait individuel du dernier domaine laisse la liste vide.
+Exemple sur `DELETE /api/admin/lists/22/domains/76`. `domain_id` identifie la ligne de domaine et `id` la liste. Sans paramètre de requête ni corps. Après confirmation, supprimer uniquement la ligne de `domains` qui correspond aux deux identifiants. Renvoyer `404` si la ligne est absente ou appartient à une autre liste. Le retrait individuel du dernier domaine laisse la liste vide.
 
 **Réponse proposée · 200 OK** avec l’objet liste complet. L’ajout et le retrait individuels conservent la provenance, l’état et les associations. Recalculer `domain_count` sur toute la liste. Angular actualise ensuite les domaines par `GET`.
 
+```json
+{
+  "id": 22,
+  "name": "Annonces",
+  "list_type": "blacklist",
+  "source_type": "remote",
+  "source_url": "https://dns.example/ads.txt",
+  "enabled": false,
+  "domain_count": 1550
+}
+```
+
+**Erreurs** — `401`, `403`, `404` pour un domaine ou une liste introuvable, `422` pour des identifiants invalides.
+
 ### POST /api/admin/lists/{id}/import/preview
 
-Dès la sélection du fichier, transmettre un corps `multipart/form-data` contenant `file` (fichier original) et `list_type` (`blacklist` ou `whitelist`). **L’aperçu ne modifie aucune donnée**, y compris l’historique des imports. Vérifier le type de la liste et fournir les groupes existants dont le mode correspond.
+Exemple sur `POST /api/admin/lists/22/import/preview`. Aucun paramètre de requête. Dès la sélection d’un fichier non vide, Angular envoie deux parties obligatoires en `multipart/form-data`, `file` (fichier original, octets) et `list_type` (texte `blacklist` ou `whitelist`). Le navigateur fixe le séparateur. Ne pas attendre de corps JSON. **L’aperçu ne modifie aucune donnée**, y compris l’historique des imports. Vérifier le type de la liste et fournir les groupes existants dont le mode correspond.
 
 Règles issues de [l’importeur du DNS Proxy](../../dns-proxy/import_lists.py) et du [guide du dépôt](../../docs/dns-proxy-guide.md) à appliquer lors de l’analyse et du remplacement.
 
 - Lire en UTF-8 strict, avec ou sans BOM. Retirer les commentaires à partir de `#`, ignorer les lignes vides, séparer les champs par espaces ou tabulations.
 - Accepter les domaines simples et le format `hosts`. Si le premier champ est une IPv4 ou une IPv6, l’ignorer. Traiter tous les noms restants, y compris les alias. Une IP seule ne fournit aucun domaine.
-- Pour chaque nom, supprimer les points finaux, encoder avec le codec IDNA du proxy, convertir en minuscules. Longueur maximale de 253 caractères ASCII et de 1 à 63 par label. Seuls les lettres ASCII, les chiffres et les tirets intérieurs sont permis. Un label unique est admis.
+- Pour chaque nom, supprimer les points finaux, encoder avec le codec IDNA du proxy, convertir en minuscules. Longueur maximale de 253 caractères ASCII et de 1 à 63 par label. Un label accepte les lettres ASCII minuscules, les chiffres et les tirets intérieurs. Un label unique est admis.
 - Dédupliquer après normalisation et trier. Un fichier sans domaine ou contenant une erreur interdit tout remplacement. Les doublons sont comptés et ignorés. La simulation utilise le navigateur pour IDNA et peut différer du codec Python sur certains caractères.
 
-**Réponse proposée · 200 OK**, y compris pour un fichier analysé avec des erreurs. Exemple pour une blacklist avec deux domaines valides et une erreur à la ligne 4.
+Exemple de fichier `essai.txt` envoyé avec `list_type=blacklist`.
+
+```text
+0.0.0.0 ads.example.com
+doubleclick.net
+ADS.EXAMPLE.COM.
+bad_domain.example
+```
+
+**Réponse proposée · 200 OK**, y compris pour un fichier analysé avec des erreurs. Chaque compteur est un entier. Les trois tableaux sont requis. Les groupes portent un identifiant `id` unique, un `name` non vide et un `mode` égal à `list_type`.
 
 ```json
 {
@@ -477,9 +583,21 @@ Règles issues de [l’importeur du DNS Proxy](../../dns-proxy/import_lists.py) 
 
 `valid_count` compte les noms valides uniques, `duplicate_count` les répétitions dans le fichier, `error_count` toutes les erreurs. Proposer les huit premiers noms dans `sample` et jusqu’à vingt erreurs dans `errors`, avec des lignes numérotées à partir de 1. Pour un UTF-8 illisible, renvoyer `{"line":null,"code":"invalid_encoding"}` et aucun domaine. Utiliser des tableaux vides en l’absence de valeurs. S’il n’y a aucun groupe compatible, renvoyer `groups: []` et bloquer la confirmation.
 
+`sample` contient des chaînes normalisées, au moins une si `valid_count > 0`. Chaque erreur contient `code` (`invalid_domain` ou `invalid_encoding`) et `line` (entier positif ou `null` pour l’encodage). Fournir au moins une erreur si `error_count > 0`. L’importeur Python s’arrête à la première erreur. Le décompte détaillé de l’aperçu requiert une adaptation côté FastAPI.
+
+**Erreurs HTTP** — `401`, `403`, `404` pour une liste absente, `409` pour un changement de type, `413` pour un fichier trop volumineux, `422` pour des parties manquantes ou invalides. Distinguer une requête irrecevable d’un fichier analysable avec des lignes en erreur.
+
 ### POST /api/admin/lists/{id}/import
 
-Après le choix du groupe et la confirmation explicite, renvoyer le **même fichier original** en `multipart/form-data`. Les champs sont `file`, `list_type`, `group_id` (identifiant positif envoyé en texte) et `confirm_replace` (valeur `true` obligatoire). Le serveur doit refaire l’intégralité des contrôles sur le fichier et la base, indépendamment de l’aperçu. Refuser toute incohérence avant modification.
+Après un aperçu sans erreur contenant au moins un domaine, le choix du groupe et la confirmation explicite, renvoyer le **même fichier original** en `multipart/form-data`. Les quatre parties obligatoires sont `file` (octets), `list_type` (texte du type de liste), `group_id` (identifiant positif envoyé en texte) et `confirm_replace` (valeur `true` obligatoire). Le serveur doit refaire l’intégralité des contrôles sur le fichier et la base, indépendamment de l’aperçu. Refuser toute incohérence avant modification.
+
+**Exemple** — `POST /api/admin/lists/22/import`, sans paramètre de requête ni corps JSON. Envoyer `file=essai.txt` avec le contenu corrigé ci-dessous, `list_type=blacklist`, `group_id=1` et `confirm_replace=true`. Toute correction nécessite un nouvel aperçu. Aucun échantillon, total ou nom de domaine calculé par Angular ne fait autorité.
+
+```text
+0.0.0.0 ads.example.com
+doubleclick.net
+ADS.EXAMPLE.COM.
+```
 
 Effectuer les opérations suivantes dans une seule transaction, conformément à [l’importeur](../../dns-proxy/import_lists.py) et au [schéma PostgreSQL](../../database/migrations/001_initial_schema.sql).
 
@@ -504,9 +622,11 @@ Effectuer les opérations suivantes dans une seule transaction, conformément à
 
 En mode `demo` uniquement, [la simulation des domaines](src/app/features/admin/lists/domains/domains.demo.ts) lit le fichier localement et conserve les domaines en mémoire. Aucun transfert, changement PostgreSQL ou rechargement du DNS Proxy n’est effectué.
 
-## 4. Erreurs et comportement attendu
+**Erreurs** — `401`, `403`, `404` si la liste a disparu, `409` en cas de changement de type ou de groupe depuis l’aperçu, `413` si le fichier est trop volumineux, `422` pour une confirmation absente ou fausse, un groupe invalide, un fichier vide ou un domaine refusé. Un échec serveur doit annuler la transaction. Un délai dépassé côté navigateur ne permet pas de déduire le résultat en base.
 
-L’interface exploite le statut HTTP. Elle n’affiche pas le détail brut du serveur. Pour les erreurs métier, on propose un objet JSON avec un message générique, par exemple pour `401`.
+## 5. Erreurs et comportement attendu
+
+L’interface exploite le statut HTTP. Elle n’affiche pas le détail brut du serveur. Pour les erreurs métier, proposer un objet JSON avec un champ `detail` de type chaîne. Pour `422`, un tableau de validation FastAPI reste compatible puisque l’interface utilise uniquement le statut. Ne pas renvoyer en clair les saisies sensibles, le fichier, les données SQL ou une trace interne. Exemple pour `401` sur la connexion.
 
 ```json
 {
@@ -525,36 +645,286 @@ L’interface exploite le statut HTTP. Elle n’affiche pas le détail brut du s
 | `403` sur une route `/api/admin/`                                           | Retrait des données et message de droits insuffisants.                                                                                                           |
 | Autre échec ou réponse invalide sur `/api/admin/stats` ou `/api/admin/logs` | Retrait des données et possibilité de réessayer.                                                                                                                 |
 | Lecture des listes impossible ou réponse invalide                           | Retrait des données et possibilité de réessayer.                                                                                                                 |
-| `404` sur une écriture de liste                                             | Fermeture du dialogue et invitation à relire les listes.                                                                                                         |
-| `409` ou `422` sur une écriture de liste                                    | Message de conflit ou de validation. Les données saisies sont conservées pour correction.                                                                        |
-| Autre échec d’une écriture de liste                                         | Aucun succès présumé. Actualiser les listes avant toute nouvelle tentative.                                                                                      |
+| `404` sur une écriture de métadonnées de liste                              | Fermeture du dialogue et invitation à relire les listes.                                                                                                         |
+| `409` ou `422` sur une écriture de métadonnées de liste                     | Message de conflit ou de validation. Les données saisies sont conservées pour correction.                                                                        |
+| Autre échec d’une écriture de métadonnées de liste                          | Aucun succès présumé. Actualiser les listes avant toute nouvelle tentative.                                                                                      |
 | Lecture des domaines impossible ou incohérente                              | Afficher une erreur et permettre une nouvelle lecture.                                                                                                           |
 | `409` ou `422` sur un ajout de domaine                                      | Signaler le doublon ou le nom refusé et conserver la saisie.                                                                                                     |
 | `404` sur un ajout ou un retrait                                            | Signaler la disparition de la liste ou du domaine.                                                                                                               |
-| `404`, `409`, `413`, `422` à l’analyse ou à l’import                        | Invalider l’aperçu et indiquer la cause probable entre liste absente, conflit, taille excessive et fichier ou groupe refusé.                                     |
+| `404`, `409`, `413`, `422` à l’analyse ou à l’import                        | Invalider l’aperçu et signaler, selon le statut, une liste absente, un conflit, une taille excessive ou un fichier ou groupe refusé.                             |
 | Échec réseau ou réponse invalide lors du remplacement                       | Ne pas rejouer le remplacement. Inviter à actualiser les listes avant toute nouvelle tentative.                                                                  |
 | Échec de déconnexion                                                        | Session locale effacée. Le client ne confirme pas la révocation distante.                                                                                        |
 
-## 5. Pistes du PDF Personne 2 à arbitrer séparément
+## 6. Opérations futures à valider
 
-**La route de renouvellement ci-dessous n’est appelée par aucun service Angular actuel.**
+**Statut de toute cette section** — Aucun appel Angular ni endpoint FastAPI implémenté. Les 15 opérations administratives ci-dessous proposent un périmètre pour les exceptions, les groupes, leurs associations et les clients. La piste de renouvellement de session est indépendante. Les noms de colonnes et contraintes proviennent de [la migration SQL](../../database/migrations/001_initial_schema.sql). Les choix d’URL, de verbes et de politique de modification restent à approuver.
+
+[Exceptions](#exceptions-de-blacklist) · [Groupes](#groupes-de-filtrage) · [Associations](#associations-entre-groupes-et-listes) · [Clients IP](#clients-ip) · [Renouvellement facultatif](#post-apiauthrefresh)
+
+### Conventions des futures routes administratives
+
+- **Accès** — Chaque route `/api/admin/` ci-dessous exige le jeton Bearer et le rôle `ADMIN`. Pour chacune, prévoir `401`, `403` et `5xx` selon les règles communes. Appliquer le format d’erreur de la section 5.
+- Tous les paramètres de chemin sont des identifiants obligatoires. Aucun paramètre de requête prévu pour cette première proposition. Les lectures de collections renvoient un tableau JSON trié par `id` croissant ou `[]`. La pagination de ces collections reste à décider en fonction des volumes.
+- Les `GET`, `DELETE` et le `PUT` d’association sont sans corps. Les `POST` et `PATCH` administratifs attendent un objet JSON. Les champs modifiables d’un `PATCH` sont facultatifs individuellement, avec au moins un champ présent. Conserver les valeurs omises. Refuser les champs inconnus ou en lecture seule avec `422`.
+- Les réponses de création et de modification renvoient l’objet complet. Les identifiants sont générés par PostgreSQL. Pour les tables dotées d’horodatages, gérer `created_at` et `updated_at` côté serveur. Les exemples n’exposent pas ces colonnes. Les actions sans réponse JSON renvoient `204`.
+
+### Exceptions de blacklist
+
+**Modèle proposé** — `id` est l’identifiant en lecture seule, `domain` une chaîne normalisée selon la section 4, `list_id` un identifiant de blacklist ou `null` pour une exception globale. Les trois propriétés sont obligatoires en réponse. Le schéma ne contient ni champ `enabled` ni association directe à un groupe dans `exceptions`.
+
+Le [proxy](../../dns-proxy/db.py) compare le domaine et ses suffixes parents, sans le dernier label isolé pour un nom composé. Ainsi, `exemple.org` couvre `www.exemple.org`. Le proxy consulte les exceptions lorsqu’une blacklist active du groupe correspond. Une exception ciblée ne neutralise que sa propre blacklist. Une autre blacklist correspondante peut encore bloquer la requête. Une exception globale concerne toutes les blacklists. Le mode whitelist ignore les exceptions. L’unicité d’un domaine global repose sur l’index partiel `idx_exceptions_global_domain`. Pour une exception ciblée, l’unicité porte sur `(list_id, domain)`.
+
+#### GET /api/admin/exceptions
+
+Lister les exceptions globales et ciblées. Exemple sans corps, `GET /api/admin/exceptions`. Réponse `200` avec un tableau d’exceptions. Seules les erreurs communes sont prévues.
+
+```json
+[
+  { "id": 31, "domain": "portail.example", "list_id": null },
+  { "id": 32, "domain": "cours.example", "list_id": 22 }
+]
+```
+
+#### POST /api/admin/exceptions
+
+Créer une exception. Exiger `domain` et `list_id`, y compris un `null` explicite pour la portée globale. Vérifier la liste ciblée. Exemple de corps pour `POST /api/admin/exceptions`.
+
+```json
+{ "domain": "Support.Example.", "list_id": 22 }
+```
+
+**Réponse · 201** — Exception créée après normalisation.
+
+```json
+{ "id": 33, "domain": "support.example", "list_id": 22 }
+```
+
+**Erreurs** — `404` si la liste est absente, `409` pour un doublon de même portée, `422` pour un domaine incorrect, une portée omise ou une whitelist ciblée.
+
+#### PATCH /api/admin/exceptions/{id}
+
+Modifier le domaine ou la portée d’une exception. Accepter `domain` et/ou `list_id`. Exemple de passage à la portée globale avec `PATCH /api/admin/exceptions/33`.
+
+```json
+{ "list_id": null }
+```
+
+**Réponse · 200** — Exception modifiée.
+
+```json
+{ "id": 33, "domain": "support.example", "list_id": null }
+```
+
+**Erreurs** — `404` si l’exception ou la liste est absente, `409` pour un doublon après modification, `422` pour un corps invalide ou une cible incompatible.
+
+#### DELETE /api/admin/exceptions/{id}
+
+Supprimer uniquement l’exception indiquée. Exemple sans corps, `DELETE /api/admin/exceptions/33`. Réponse `204` sans JSON. Prévoir `404` si elle n’existe plus et `422` pour un identifiant invalide. Les domaines des listes restent inchangés.
+
+### Groupes de filtrage
+
+**Modèle proposé** — `id` est l’identifiant en lecture seule de `dns_groups`, `name` une chaîne non vide unique après retrait des espaces externes, `mode` un mode de filtrage et `is_default` un booléen. Ces quatre champs sont obligatoires en réponse.
+
+L’index partiel `idx_dns_groups_single_default` autorise **au plus un** groupe par défaut. Le [démarrage du DNS Proxy](../../dns-proxy/db.py) exige aussi sa présence. Maintenir **exactement un** groupe par défaut après chaque transaction, y compris si deux administrateurs agissent en même temps. Le groupe par défaut s’applique aux IP sans client enregistré.
+
+#### GET /api/admin/groups
+
+Lister les groupes et repérer le groupe par défaut. Exemple sans corps, `GET /api/admin/groups`. Réponse `200` avec les groupes. Prévoir les erreurs communes. L’absence de groupe par défaut signale une configuration à corriger.
+
+```json
+[
+  { "id": 1, "name": "Default", "mode": "blacklist", "is_default": true },
+  { "id": 2, "name": "Mineurs", "mode": "whitelist", "is_default": false }
+]
+```
+
+#### POST /api/admin/groups
+
+Créer un groupe sans client ni association initiale. Proposer `name` et `mode` obligatoires. Réserver la promotion au rang de groupe par défaut à la modification. Exemple pour `POST /api/admin/groups`.
+
+```json
+{ "name": "Ateliers", "mode": "blacklist" }
+```
+
+**Réponse · 201** — Groupe créé.
+
+```json
+{ "id": 3, "name": "Ateliers", "mode": "blacklist", "is_default": false }
+```
+
+**Erreurs** — `409` pour un nom déjà pris, `422` si le nom ou le mode est invalide.
+
+#### PATCH /api/admin/groups/{id}
+
+Accepter `name`, `mode` et `is_default`. Pour `is_default: true`, sérialiser le changement, retirer le statut de l’ancien groupe et promouvoir le nouveau dans la même transaction. Refuser la désactivation isolée du seul groupe par défaut. Exemple de renommage avec `PATCH /api/admin/groups/3`.
+
+```json
+{ "name": "Ateliers réseau" }
+```
+
+**Réponse · 200** — Groupe modifié. Après une promotion, relire la collection pour obtenir les deux statuts.
+
+```json
+{ "id": 3, "name": "Ateliers réseau", "mode": "blacklist", "is_default": false }
+```
+
+**Erreurs** — `404` pour un groupe absent, `409` pour un nom déjà utilisé, la perte du groupe par défaut ou des associations incompatibles avec le nouveau mode, `422` pour un corps invalide. Le refus d’un changement de mode incompatible est une politique proposée au niveau de l’API.
+
+#### DELETE /api/admin/groups/{id}
+
+Supprimer un groupe non utilisé après contrôle. Exemple sans corps, `DELETE /api/admin/groups/3`. Réponse `204` sans JSON. Prévoir `404` si absent, `409` pour le groupe par défaut ou un groupe référencé par des clients et `422` pour un identifiant invalide.
+
+`clients.group_id` impose `ON DELETE RESTRICT`. Les associations dans `group_lists` disparaissent en cascade sans supprimer de listes. Les journaux conservent le nom et mettent `group_id` à `NULL`.
+
+### Associations entre groupes et listes
+
+La clé primaire de `group_lists` est le couple `(group_id, list_id)`. Les deux identifiants sont obligatoires pour ajouter ou retirer un lien. La table SQL ne vérifie pas l’égalité entre mode et type. Proposer cette vérification à FastAPI, comme dans [l’importeur](../../dns-proxy/import_lists.py).
+
+Le proxy applique uniquement les listes **associées, actives et du type correspondant**. En mode whitelist, sans correspondance autorisée, la requête est bloquée. Retirer ou désactiver la dernière whitelist active d’un groupe peut donc bloquer toutes ses requêtes. Prévoir une décision explicite sur ce cas avant le développement de l’écran.
+
+#### GET /api/admin/groups/{group_id}/lists
+
+Lister les associations existantes, y compris celles des listes désactivées. Exemple sans corps, `GET /api/admin/groups/3/lists`. Réponse `200` avec un tableau d’objets **Liste** de la section 4. Utiliser `GET /api/admin/lists` pour les listes candidates. Prévoir `404` si le groupe est absent, `422` si son identifiant est invalide et `[]` si le groupe existe sans lien.
+
+```json
+[
+  {
+    "id": 22,
+    "name": "Annonces",
+    "list_type": "blacklist",
+    "source_type": "local",
+    "source_url": null,
+    "enabled": true,
+    "domain_count": 2
+  }
+]
+```
+
+#### PUT /api/admin/groups/{group_id}/lists/{list_id}
+
+Associer une liste compatible sans modifier son état ni ses autres associations. Exemple sans corps, `PUT /api/admin/groups/3/lists/22`. Réponse proposée `204` sans JSON, y compris si le lien existe déjà. Prévoir `404` si une ressource manque, `409` si `dns_groups.mode` diffère de `lists.list_type` et `422` pour un identifiant invalide.
+
+#### DELETE /api/admin/groups/{group_id}/lists/{list_id}
+
+Retirer ce seul lien. Exemple sans corps, `DELETE /api/admin/groups/3/lists/22`. Réponse proposée `204` sans JSON, y compris si les deux ressources existent déjà sans association. Prévoir `404` si le groupe ou la liste manque et `422` pour un identifiant invalide. Conserver les deux ressources et tous leurs domaines.
+
+### Clients IP
+
+**Modèle proposé** — Les quatre champs de réponse sont `id` (identifiant en lecture seule), `ip_address` (IP hôte unique), `name` (chaîne, éventuellement vide) et `group_id` (identifiant obligatoire d’un groupe existant). La comparaison du proxy est une égalité avec une adresse `INET`. Proposer une seule IPv4 ou IPv6 par fiche, sans préfixe de réseau. Le champ `ip_address` de configuration est distinct du filtre administrateur `ip` et de la valeur observée `query_logs.client_ip`.
+
+#### GET /api/admin/clients
+
+Lister les fiches enregistrées avec leur groupe. Exemple sans corps, `GET /api/admin/clients`. Réponse `200` avec un tableau de clients. Les groupes disponibles proviennent de `GET /api/admin/groups`. Seules les erreurs communes sont prévues.
+
+```json
+[{ "id": 41, "ip_address": "192.0.2.17", "name": "Salle 12", "group_id": 1 }]
+```
+
+#### POST /api/admin/clients
+
+Associer une IP à un seul groupe. Exiger `ip_address` et `group_id`. Le champ `name` est facultatif et vaut `""` par défaut. Exemple pour `POST /api/admin/clients`.
+
+```json
+{ "ip_address": "2001:db8::17", "name": "Laboratoire", "group_id": 1 }
+```
+
+**Réponse · 201** — Client enregistré.
+
+```json
+{ "id": 42, "ip_address": "2001:db8::17", "name": "Laboratoire", "group_id": 1 }
+```
+
+**Erreurs** — `404` si le groupe est absent, `409` si l’IP est déjà enregistrée, y compris sous une représentation IPv6 équivalente, `422` pour une adresse, un nom ou un groupe invalide.
+
+#### PATCH /api/admin/clients/{id}
+
+Modifier `ip_address`, `name` ou `group_id`. Exemple de réaffectation avec `PATCH /api/admin/clients/42`. Un `group_id` à `null` est interdit.
+
+```json
+{ "group_id": 2 }
+```
+
+**Réponse · 200** — Client réaffecté. Les anciens journaux gardent leur IP et leur groupe historiques.
+
+```json
+{ "id": 42, "ip_address": "2001:db8::17", "name": "Laboratoire", "group_id": 2 }
+```
+
+**Erreurs** — `404` pour un client ou groupe absent, `409` pour une IP déjà utilisée et `422` pour un corps invalide.
+
+#### DELETE /api/admin/clients/{id}
+
+Retirer la fiche. Exemple sans corps, `DELETE /api/admin/clients/42`. Réponse `204` sans JSON. Prévoir `404` si le client est absent et `422` pour un identifiant invalide. Le proxy utilisera le groupe par défaut pour les requêtes suivantes de cette IP tant qu’elle reste sans affectation. Les journaux antérieurs ne sont pas supprimés.
 
 ### POST /api/auth/refresh
 
-Le PDF envisage un cookie de renouvellement, un corps JSON `{}` et une réponse `200` contenant `access_token` et `token_type`. Aucun paramètre d’URL.
+**Option distincte, hors premier raccordement.** Le renouvellement évoqué dans le contrat précédent reste à arbitrer. Angular ne possède ni appel de renouvellement, ni restauration de session, ni gestion de cookie de renouvellement. Ne pas imposer cette dépendance aux 15 opérations actuelles.
+
+La proposition initiale prévoit un cookie de renouvellement valide et obligatoire, sans paramètre d’URL ni jeton Bearer requis. Le nom du cookie, sa durée, sa rotation, sa révocation et la protection contre les requêtes intersites restent à définir. Exemple de corps JSON vide pour `POST /api/auth/refresh`.
 
 ```json
-{
-  "access_token": "nouveau-jeton-fictif",
-  "token_type": "Bearer"
-}
+{}
 ```
 
-Cette piste nécessite une décision explicite sur le cookie, sa révocation, la protection des requêtes et la restauration de session. Pour réutiliser le service actuel, harmoniser la réponse avec les cinq champs de connexion. Aucune dépendance à cette route pour le premier raccordement.
+**Réponse envisagée · 200** — Deux chaînes obligatoires dans la proposition initiale.
 
-Les [routes de navigation administrateur](src/app/features/admin/admin.routes.ts) ne définissent aucun contrat HTTP. Les chemins, méthodes et schémas de gestion des exceptions, groupes et clients restent à concevoir. Le [schéma PostgreSQL](../../database/migrations/001_initial_schema.sql) fournit des noms et des contraintes, sans fixer cette interface.
+```json
+{ "access_token": "<nouveau-jeton-fictif>", "token_type": "Bearer" }
+```
 
-## 6. Décisions avant le premier essai FastAPI
+Ce format ne suffit pas pour initialiser la session Angular actuelle. Si l’option est retenue, privilégier les cinq champs de la connexion ou prévoir un traitement spécifique. Prévoir `401` pour un cookie absent, révoqué ou expiré, `403` pour un refus, `422` pour un corps invalide et `5xx` si le service est indisponible.
+
+## 7. Intégration et sécurité
+
+### Chemin d’une requête
+
+L’architecture cible suit [le guide d’intégration](../../docs/dns-proxy-guide.md) et [le contrat PostgreSQL](../../database/README.md). Les services FastAPI et Nginx restent à raccorder au [fichier Compose](../../docker-compose.yml).
+
+```text
+Navigateur ── HTTPS ──► Nginx ── /api/… ──► FastAPI ──► PostgreSQL
+                          │                              ▲
+                          └── fichiers Angular           │
+Appareil ───── DNS ───► DNS Proxy ── règles et journaux ──┘
+```
+
+| Composant  | Responsabilité et accès                                                                                                                                                                                                                                                                                     |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Angular    | Servir les fichiers de `dist/frontend/browser` produits en mode `production`. Le navigateur dialogue avec la même origine et ne reçoit aucune configuration PostgreSQL.                                                                                                                                     |
+| Nginx      | Rejoindre `web_internal` uniquement. Servir les fichiers Angular et réserver `/api/` à FastAPI. Préserver la méthode, les paramètres, le corps et l’en-tête `Authorization`.                                                                                                                                |
+| FastAPI    | Rejoindre `web_internal` et `db_internal`. Utiliser le rôle `dns_backend` vers `database:5432`, avec configuration injectée côté serveur. Valider les entrées, utiliser des requêtes paramétrées et des transactions pour les écritures liées.                                                              |
+| PostgreSQL | Conserver les règles et l’historique. `dns_backend` dispose des opérations de gestion sur les six tables de configuration (`dns_groups`, `clients`, `lists`, `domains`, `group_lists` et `exceptions`), de la lecture seule sur `query_logs` et des droits `SELECT`, `INSERT`, `UPDATE` sur `list_imports`. |
+| DNS Proxy  | Lire la configuration en base à chaque requête DNS et écrire les journaux avec le rôle `dns_proxy`. Aucune API HTTP du proxy ni synchronisation directe depuis le navigateur.                                                                                                                               |
+
+### Transport, routage et délais
+
+- Le délai Angular est de **10 secondes** par appel et de **60 secondes** pour chacune des deux requêtes multipart. Laisser le navigateur fixer le `Content-Type` et le séparateur multipart. Accorder les limites de poids et les délais de traitement de Nginx et de FastAPI.
+- En production, servir le portail en HTTPS et acheminer `/api/` vers FastAPI via Nginx. Convenir de la conservation ou du retrait du préfixe pour éviter une duplication. Les erreurs de l’API doivent conserver leur statut HTTP, sans renvoyer le fichier `index.html` du portail. Voir [l’architecture du dépôt](../../docs/dns-proxy-guide.md).
+- Aucun proxy local n’est déclaré dans [angular.json](angular.json). Un processus FastAPI sur un autre port ne recevra pas automatiquement les appels. Pour l’essai complet, servir la compilation de production derrière le même point d’entrée que FastAPI, ou prévoir un proxy local équivalent.
+- Les six `GET` utilisent `cache: 'no-store'` dans le client. Prévoir aussi `Cache-Control: no-store` côté serveur pour la session, l’activité personnelle, le tableau de bord, les journaux DNS, les listes et leurs domaines. Exclure les mots de passe et les jetons des journaux.
+- Vérifier le routage avec un accès direct à `/admin/lists` et une requête vers `/api/admin/lists`. Le premier doit charger l’application, qui applique ses guards. Le second doit renvoyer une réponse HTTP de l’API, y compris si la session est absente.
+- La compilation de production ne comporte aucun remplacement de fournisseur par une simulation. Ne pas déployer les sorties `development` ou `demo`. L’absence d’API doit produire une erreur visible. Aucun compte de simulation à créer côté FastAPI.
+
+### Session administrateur
+
+1. Le [formulaire de connexion](src/app/features/public/login/login.ts) envoie le JSON de la section 3 puis [AuthService](src/app/core/auth/auth.service.ts) vérifie la réponse. En cas de succès, la destination est `/admin/dashboard`. Le frontend n’interprète pas le contenu du jeton.
+2. La session reste en mémoire dans l’onglet. Ni mot de passe ni jeton ne sont écrits dans `localStorage` ou `sessionStorage`. Les [guards](src/app/core/auth/auth.guards.ts) orientent la navigation vers `/login` si nécessaire et laissent l’accueil public accessible.
+3. Chaque service administrateur ajoute le jeton à ses appels. FastAPI doit vérifier le jeton, l’expiration, la révocation et le rôle à chaque opération. Éviter les secrets dans les URL, messages, traces et exemples. Limiter les tentatives de connexion. Voir les [recommandations OWASP sur le contrôle des accès REST](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
+4. L’expiration locale ferme la session. Si l’utilisateur est dans l’administration, Angular le renvoie à la connexion. Une déconnexion explicite envoie l’appel de révocation. Il n’existe aucun renouvellement automatique.
+
+**Décision à prendre avant de développer la connexion réelle** — La migration actuelle ne définit ni compte administrateur applicatif, ni table de sessions ou de révocation. Les rôles techniques PostgreSQL ne fournissent pas l’identité de l’administrateur du portail. Choisir la source d’identité, la vérification des mots de passe, le format du jeton, sa durée et sa révocation. `list_imports.performed_by` vaut `CURRENT_USER` par défaut, donc le rôle SQL employé. Décider si l’import doit y inscrire l’identité applicative validée par FastAPI.
+
+### Détermination de l’IP pour Mon activité
+
+L’IP identifie la source réseau observée. Elle ne suffit pas à reconnaître une personne ou à distinguer plusieurs postes derrière un NAT. Le [proxy DNS](../../dns-proxy/proxy.py) lit l’adresse de son correspondant réseau. `query_logs.client_ip` conserve cette valeur et ne référence pas `clients.id`.
+
+1. Si Nginx est le seul point d’entrée, fixer les informations de transfert à partir de la source réellement observée et écarter celles que le navigateur aurait fournies. Si un autre mandataire précède Nginx, définir explicitement la chaîne de confiance. Voir [la gestion des en-têtes par Nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header).
+2. Côté serveur ASGI, accepter ces informations uniquement depuis les mandataires autorisés. Définir les adresses de confiance conformément au [guide FastAPI sur les mandataires](https://fastapi.tiangolo.com/advanced/behind-a-proxy/). Ne jamais prendre directement la première valeur fournie dans `X-Forwarded-For` comme identité.
+3. Utiliser une même adresse canonique pour rechercher le profil, compter les décisions et lire les dernières lignes personnelles. Ignorer ou rejeter toute tentative de sélection d’une autre IP sur `/api/me/activity`. Un filtre `ip` n’est prévu que sur les journaux administrateur.
+4. Comparer les sources HTTP et DNS pour deux postes, en IPv4 et en IPv6. Vérifier les passerelles, le NAT, les éventuels résolveurs intermédiaires et la réattribution d’adresses. Si l’activité d’un poste ne peut pas être isolée, proposer `403` sans historique. Fixer la politique de conservation et la fenêtre d’accès avant ouverture de `/me`.
+
+## 8. Décisions et recette commune
+
+### Points à valider avec le responsable FastAPI
 
 - [ ] **Routage** — fixer le préfixe transmis à FastAPI, les chemins sans barre finale et le point d’entrée local pour tester les quinze opérations ensemble.
 - [ ] **Authentification** — confirmer JSON, limites de saisie, rôle `ADMIN`, cinq champs de réponse, durée du jeton, révocation, limitation des tentatives et traitement des erreurs `401`, `403`, `422` et `429`.
@@ -562,12 +932,24 @@ Les [routes de navigation administrateur](src/app/features/admin/admin.routes.ts
 - [ ] **Activité** — vérifier la correspondance HTTP/DNS pour IPv4 et IPv6, les mandataires de confiance, les IP partagées, le groupe par défaut, le volume d’historique et la distinction entre absence de données et accès refusé.
 - [ ] **Tableau de bord** — valider la fenêtre glissante de 24 heures, les tranches horaires, la définition des compteurs de configuration et la limite de cinq lignes par tableau. Vérifier les refus `401` et `403`.
 - [ ] **Journaux** — confirmer le format paginé, les filtres partiels, les bornes UTC, le tri stable, le nom historique de la liste et les contrôles du rôle. Vérifier la pagination pendant les insertions et la purge des entrées.
-- [ ] **Listes** — valider `domain_count`, les règles de provenance et d’unicité, le traitement des changements de type pour les groupes associés, les conflits `409` et la suppression en cascade. Tester les quatre opérations sur une liste de test vide.
+- [ ] **Listes** — valider `domain_count`, les règles de provenance et d’unicité, le traitement des changements de type pour les groupes et exceptions associés, les conflits `409` et la suppression en cascade. Tester les quatre opérations sur une liste de test vide.
 - [ ] **Domaines** — vérifier la normalisation IDNA avec le code Python, le tri, la portée des doublons et les réponses aux ajouts et retraits, notamment sur une liste distante.
 - [ ] **Imports** — valider les deux envois multipart, le choix du groupe, les limites de poids et de durée dans Nginx et FastAPI, les plafonds de l’aperçu et la gestion d’une modification concurrente entre aperçu et confirmation. Vérifier la transaction et l’historique sur une base de test.
+- [ ] **Fonctionnalités futures** — arbitrer les routes de la section 6, la portée des exceptions, la promotion du groupe par défaut, la suppression d’une dernière whitelist, la comparaison des IP et le besoin éventuel de pagination. Traiter le renouvellement séparément.
 - [ ] **Recette commune** — comparer ces exemples au schéma OpenAPI du backend. Tester une connexion suivie de la lecture du tableau de bord puis d’une déconnexion, les six lectures vides, une panne, puis deux clients distincts dont les journaux ne doivent jamais être mélangés.
 
-## 7. Vérifications reproductibles
+### Scénarios de compatibilité prioritaires
+
+| Essai sur un environnement de test                                                                        | Résultat attendu                                                                                                                                                                                                    |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Se connecter, lire le tableau de bord, se déconnecter puis réutiliser le jeton révoqué                    | Navigation correcte puis `401` sur une lecture protégée. Vérifier aussi un rôle insuffisant (`403`).                                                                                                                |
+| Consulter les données publiques et comparer deux sources sur `/me`                                        | Agrégats publics sans historique. Une requête personnelle ne renvoie que les données de sa source, même avec un sélecteur d’IP ajouté à la requête.                                                                 |
+| Comparer les tranches horaires et les compteurs, puis tester une heure sans trafic                        | Totaux cohérents, tranches espacées d’une heure et zéros pour le créneau vide.                                                                                                                                      |
+| Filtrer 11 journaux ou domaines puis passer à la seconde page                                             | `total: 11` sur les deux réponses, dix éléments puis un. Les bornes des journaux restent inclusives au début et exclusives à la fin.                                                                                |
+| Ajouter deux formes du même domaine à une liste puis tenter de retirer une ligne d’une autre liste        | Ajout initial accepté, doublon refusé avec `409`, retrait hors liste refusé avec `404`.                                                                                                                             |
+| Analyser un fichier erroné, annuler un aperçu valide puis confirmer un remplacement sur une liste de test | Aucun changement avant confirmation. Après succès, contrôler les domaines, la provenance, l’état, le groupe, l’historique d’import et le compteur. Une erreur pendant la transaction doit préserver l’état initial. |
+
+### Vérifications côté frontend
 
 Dans `webapp/frontend`, lancer les tests puis construire la version destinée à l’intégration.
 
