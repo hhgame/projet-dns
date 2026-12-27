@@ -75,7 +75,7 @@ def test_openapi_development():
         assert client.get("/api/docs").status_code == 200
         schema = client.get("/api/openapi.json").json()
         assert set(schema["paths"]) == {
-            "/api/health/live", "/api/health/ready", "/api/public/stats"
+            "/api/health/live", "/api/health/ready", "/api/public/stats", "/api/auth/login"
         }
         assert "503" in schema["paths"]["/api/health/ready"]["get"]["responses"]
 

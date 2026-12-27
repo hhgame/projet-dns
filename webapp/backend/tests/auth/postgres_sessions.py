@@ -41,8 +41,12 @@ def admin_id(pool):
         return connection.execute("SELECT id FROM auth.admin_users").fetchone()[0]
 
 
+def account(admin_id):
+    return queries.LoginAccount(admin_id, "operator", "test-only")
+
+
 def issue(pool, admin_id):
-    issued = sessions.create_session(pool, admin_id)
+    issued = sessions.create_session(pool, account(admin_id))
     if issued is None:
         pytest.fail("Création refusée", pytrace=False)
     return issued.get_secret_value()
@@ -74,7 +78,7 @@ def test_unknown_token_and_missing_admin(pool):
     token = secrets.token_urlsafe(32)
     assert sessions.verify_session(pool, token) is None
     assert sessions.revoke_session(pool, token) is False
-    assert sessions.create_session(pool, -1) is None
+    assert sessions.create_session(pool, account(-1)) is None
 
 
 def test_independent_sessions_and_no_reactivation(pool, admin_id, monkeypatch):
@@ -85,7 +89,7 @@ def test_independent_sessions_and_no_reactivation(pool, admin_id, monkeypatch):
     assert sessions.verify_session(pool, first) is None
     # Même une collision forcée ne doit ni restituer ni réactiver le jeton révoqué.
     monkeypatch.setattr(sessions.secrets, "token_urlsafe", lambda _: first)
-    assert sessions.create_session(pool, admin_id) is None
+    assert sessions.create_session(pool, account(admin_id)) is None
     assert sessions.verify_session(pool, first) is None
     assert sessions.verify_session(pool, second) is not None
     with pool.connection() as connection:
@@ -100,7 +104,7 @@ def test_inactive_admin(database, pool, admin_id):
         setup.execute("UPDATE auth.admin_users SET is_active = false WHERE id = %s", (admin_id,))
     assert sessions.verify_session(pool, token) is None
     assert not sessions.revoke_session(pool, token)
-    assert sessions.create_session(pool, admin_id) is None
+    assert sessions.create_session(pool, account(admin_id)) is None
 
 
 @pytest.mark.parametrize("delta_us", [-1, 0, 1])
@@ -149,7 +153,7 @@ def test_commit_failure_never_issues_a_usable_session(database, pool, admin_id, 
             REFERENCES public.test_empty_admins(id) DEFERRABLE INITIALLY DEFERRED
         """)
     with pytest.raises(sessions.SessionStoreError) as caught:
-        sessions.create_session(pool, admin_id)
+        sessions.create_session(pool, account(admin_id))
     assert not isinstance(caught.value, sessions.SessionUnavailable)
     with backend_pool(database) as other:
         assert sessions.verify_session(other, token) is None

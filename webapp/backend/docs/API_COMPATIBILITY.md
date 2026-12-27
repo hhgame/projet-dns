@@ -21,8 +21,8 @@ Les sections 2 à 5 du contrat décrivent les appels codés et la section 6 les 
 
 | Méthode | Chemin | Accès | Phase | Frontend | Backend | Tests API | Intégration |
 |---|---|---|---|---|---|---|---|
-| POST | `/api/auth/login` | Public | 2 | Appel codé | Absent | Absents | Non testée |
-| POST | `/api/auth/logout` | Bearer valide | 2 | Appel codé | Absent | Absents | Non testée |
+| POST | `/api/auth/login` | Public | 2D | Appel codé | Implémenté | Réussis | Validation TypeScript réussie, écran à tester |
+| POST | `/api/auth/logout` | Bearer valide | 2E | Appel codé | Absent | Absents | Non testée |
 | GET | `/api/public/stats` | Public | 3 | Appel codé | Implémenté | Réussis | Non testée |
 | GET | `/api/me/activity` | IP source | 5 | Appel codé | Absent | Absents | Non testée |
 | GET | `/api/admin/stats` | ADMIN | 4A / 4B | Appel codé | Lecture interne prête | Modèles et SQL validés | HTTP à raccorder |
@@ -36,6 +36,8 @@ Les sections 2 à 5 du contrat décrivent les appels codés et la section 6 les 
 | DELETE | `/api/admin/lists/{id}/domains/{domain_id}` | ADMIN | 6 | Appel codé | Absent | Absents | Non testée |
 | POST | `/api/admin/lists/{id}/import/preview` | ADMIN | 7 | Appel codé | Absent | Absents | Non testée |
 | POST | `/api/admin/lists/{id}/import` | ADMIN | 7 | Appel codé | Absent | Absents | Non testée |
+
+Sous Node, la méthode `AuthService.startSession` extraite de `5adec12` a accepté les cinq champs de la réponse HTTP réelle de connexion. Le jeton conservé correspond à celui vérifié par le backend sur PostgreSQL isolé. Le parcours depuis le formulaire jusqu’au tableau de bord reste à tester après raccordement des routes administratives.
 
 La fonction TypeScript `toPublicStats` du commit `5adec12` a accepté la réponse HTTP réelle lors d’un contrôle sous Node. Les agrégats ont été vérifiés avec PostgreSQL. Le parcours depuis l’écran Angular reste à tester. Les [conventions de calcul](DECISIONS.md) sont provisoires.
 

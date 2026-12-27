@@ -1,6 +1,6 @@
 # Vigie DNS — Décisions techniques
 
-Au 27 décembre 2026, le [backend FastAPI](../README.md) fournit les statistiques publiques et deux sondes techniques. La [matrice API](API_COMPATIBILITY.md) distingue les tests backend de l’intégration Angular. Les choix ci-dessous couvrent aussi les phases futures.
+Le [backend FastAPI](../README.md) fournit la connexion administrateur, les statistiques publiques et deux sondes techniques. La [matrice API](API_COMPATIBILITY.md) distingue les tests backend de l’intégration Angular. Les choix ci-dessous couvrent aussi les phases futures.
 
 ## Décisions retenues côté backend
 
@@ -56,9 +56,15 @@ La [migration 002](../../../database/migrations/002_admin_auth.sql) isole les co
 - **Stockage** — Chaque création génère un jeton opaque avec `secrets.token_urlsafe(32)`. PostgreSQL reçoit uniquement son empreinte SHA-256 en `BYTEA`. Le jeton est remis au code appelant sous forme de `SecretStr` après validation de la [transaction du pool Psycopg](https://www.psycopg.org/psycopg3/docs/api/pool.html). Une collision ne remplace jamais une session existante.
 - **Validité** — Chaque opération ouvre une transaction courte. Le `CURRENT_TIMESTAMP` de PostgreSQL fixe la création et l’échéance à 900 secondes. La lecture exige une expiration strictement future, une session non révoquée et un compte actif. Elle ne prolonge rien. L’identité retournée contient uniquement l’ID, le nom du compte et le rôle `ADMIN`.
 - **Révocation** — Un seul `UPDATE` cible l’empreinte et vérifie à nouveau toutes les conditions de validité. En concurrence, PostgreSQL [réévalue la condition](https://www.postgresql.org/docs/17/transaction-iso.html) après la première écriture. Une seule révocation réussit. Les autres sessions du compte restent indépendantes.
-- **Résultats** — Une session invalide donne `None` à la vérification et `False` à la révocation. Une indisponibilité lève `SessionUnavailable`. Les autres échecs SQL lèvent `SessionStoreError` sans transmettre les diagnostics bruts. Ces opérations restent internes.
+- **Résultats** — Une session invalide donne `None` à la vérification et `False` à la révocation. Une indisponibilité lève `SessionUnavailable`. Les autres échecs SQL lèvent `SessionStoreError` sans transmettre les diagnostics bruts.
 
 La désactivation d’un compte bloque ses sessions tant qu’il reste inactif. Pour éviter qu’une réactivation ultérieure rétablisse les sessions encore valides, la future procédure de désactivation devra aussi les révoquer dans la même transaction.
+
+### Connexion HTTP
+
+- **Authentification** — La première transaction lit le compte actif puis rend la connexion au pool avant le calcul Argon2id. Pour un compte absent ou désactivé, le service vérifie une empreinte factice préparée au démarrage. Le refus reste identique. L’insertion de la session exige toujours le même ID, le même nom, la même empreinte et un compte actif. Le jeton est extrait de `SecretStr` uniquement pour construire la réponse de succès après validation de la transaction.
+- **Limitation** — Un verrou protège le décompte des cinq tentatives sur 60 secondes glissantes, succès compris. Une horloge monotone évite les effets des corrections de l’heure système. À 1 024 identifiants actifs, tout nouvel identifiant reçoit `429` jusqu’à libération d’une place. Aucun compteur actif n’est évincé. Un sémaphore limite à deux les vérifications simultanées.
+- **Limites** — Un tiers peut consommer le quota d’un compte ou saturer les compteurs. Chaque processus Uvicorn détient ses propres limites, perdues au redémarrage. Conserver un seul processus pour ce déploiement et coordonner avec Nginx une limitation complémentaire par source avant exposition réseau.
 
 ## Décisions à coordonner
 

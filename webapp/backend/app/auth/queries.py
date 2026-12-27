@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 import psycopg
 
 
@@ -9,17 +11,34 @@ def insert_admin(connection: psycopg.Connection, username: str, password_hash: s
     )
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class LoginAccount:
+    admin_id: int
+    username: str
+    password_hash: str
+
+
+def find_login_account(connection: psycopg.Connection, username: str) -> LoginAccount | None:
+    row = connection.execute("""
+        SELECT id, username, password_hash
+        FROM auth.admin_users
+        WHERE username = %s AND is_active
+    """, (username,)).fetchone()
+    return LoginAccount(*row) if row is not None else None
+
+
 def insert_session(
-    connection: psycopg.Connection, admin_id: int, digest: bytes, lifetime_seconds: int,
+    connection: psycopg.Connection, account: LoginAccount, digest: bytes, lifetime_seconds: int,
 ) -> bool:
     # created_at prend par défaut le même CURRENT_TIMESTAMP dans la migration 002.
+    # Revérifier dans l'INSERT l'état lu avant de libérer la connexion pour Argon2id.
     cursor = connection.execute("""
         INSERT INTO auth.admin_sessions (token_digest, admin_id, expires_at)
         SELECT %s, id, CURRENT_TIMESTAMP + %s * INTERVAL '1 second'
         FROM auth.admin_users
-        WHERE id = %s AND is_active
+        WHERE id = %s AND username = %s AND password_hash = %s AND is_active
         ON CONFLICT (token_digest) DO NOTHING
-    """, (digest, lifetime_seconds, admin_id))
+    """, (digest, lifetime_seconds, account.admin_id, account.username, account.password_hash))
     return cursor.rowcount == 1
 
 

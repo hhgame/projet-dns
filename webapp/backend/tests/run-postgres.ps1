@@ -29,7 +29,7 @@ try {
         --mount "type=bind,source=$root/dns-proxy/db.py,target=/proxy/db.py,readonly" `
         --mount "type=bind,source=$root/dns-proxy/import_lists.py,target=/proxy/import_lists.py,readonly" `
         $image tests/stats/postgres.py tests/admin/postgres_admin.py tests/postgres_roles.py `
-        tests/auth/postgres_cli.py tests/auth/postgres_sessions.py
+        tests/auth/postgres_cli.py tests/auth/postgres_sessions.py tests/auth/postgres_login.py
 
     $api = Invoke-TestDocker run --rm -d --network "container:$db" `
         -e APP_ENV=development -e DB_HOST=127.0.0.1 -e DB_PORT=55432 -e DB_NAME=stats_test `

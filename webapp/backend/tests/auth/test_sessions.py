@@ -8,7 +8,9 @@ import psycopg
 import pytest
 from psycopg_pool import PoolClosed, PoolTimeout, TooManyRequests
 
-from app.auth import sessions
+from app.auth import queries, sessions
+
+ACCOUNT = queries.LoginAccount(42, "operator", "test-only")
 
 
 @pytest.fixture
@@ -23,13 +25,13 @@ def test_issued_tokens_and_only_binary_digest_goes_to_sql(pool, monkeypatch):
     monkeypatch.setattr(sessions.secrets, "token_urlsafe", generate)
     captured = []
 
-    def insert(connection, admin_id, digest, seconds):
-        assert (admin_id, seconds) == (42, 900)
+    def insert(connection, account, digest, seconds):
+        assert (account, seconds) == (ACCOUNT, 900)
         captured.append(digest)
         return True
 
     monkeypatch.setattr(sessions.queries, "insert_session", insert)
-    issued = [sessions.create_session(pool, 42) for _ in range(2)]
+    issued = [sessions.create_session(pool, ACCOUNT) for _ in range(2)]
     assert [call.args for call in generate.call_args_list] == [(32,), (32,)]
     assert len(set(captured)) == 2
     for secret, digest in zip(issued, captured, strict=True):
@@ -58,7 +60,7 @@ def test_wrong_role_stops_before_sql(pool, role):
     connection = pool.connection.return_value.__enter__.return_value
     connection.info.user = role
     with pytest.raises(sessions.SessionStoreError):
-        sessions.create_session(pool, 42)
+        sessions.create_session(pool, ACCOUNT)
     connection.execute.assert_not_called()
 
 
@@ -92,7 +94,7 @@ def test_no_credentials_in_errors_or_logs(pool, monkeypatch, capsys, caplog, sta
         elif stage == "revoke":
             sessions.revoke_session(pool, token)
         else:
-            sessions.create_session(pool, 42)
+            sessions.create_session(pool, ACCOUNT)
     out, err = capsys.readouterr()
     diagnostic = "".join(traceback.format_exception(caught.value)) + out + err + caplog.text
     if token in diagnostic or digest in diagnostic or caught.value.__context__ is not None:

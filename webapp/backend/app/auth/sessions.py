@@ -53,10 +53,14 @@ def _digest(token: str) -> bytes:
     return hashlib.sha256(token.encode("ascii")).digest()
 
 
-def create_session(pool: ConnectionPool, admin_id: int) -> SecretStr | None:
-    """Créer une session après authentification, si le compte est toujours actif."""
+def find_login_account(pool: ConnectionPool, username: str) -> queries.LoginAccount | None:
+    return _execute(pool, queries.find_login_account, username)
+
+
+def create_session(pool: ConnectionPool, account: queries.LoginAccount) -> SecretStr | None:
+    """Créer une session si le compte vérifié est toujours actif et inchangé."""
     token = secrets.token_urlsafe(32)
-    inserted = _execute(pool, queries.insert_session, admin_id, _digest(token), SESSION_SECONDS)
+    inserted = _execute(pool, queries.insert_session, account, _digest(token), SESSION_SECONDS)
     # Le contexte du pool a validé la transaction. SecretStr masque le jeton à l'affichage.
     return SecretStr(token) if inserted else None
 

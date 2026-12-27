@@ -6,6 +6,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from . import health
+from .auth import routes as auth
+from .auth.service import LoginService
 from .config import load_settings
 from .database import create_pool
 from .stats import routes as stats
@@ -19,10 +21,11 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.login_service = LoginService()
         pool = create_pool(settings)
         app.state.pool = pool
         try:
-            # Seules les routes qui lisent PostgreSQL demandent une connexion.
+            # Les connexions sont ouvertes à la demande.
             pool.open(wait=False)
             yield
         finally:
@@ -52,4 +55,5 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router, prefix="/api")
     app.include_router(stats.router, prefix="/api")
+    app.include_router(auth.router, prefix="/api")
     return app
