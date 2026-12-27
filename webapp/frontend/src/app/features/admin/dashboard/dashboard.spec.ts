@@ -142,6 +142,32 @@ describe('Tableau de bord avec le service HTTP', () => {
     expect(text('app-traffic-chart')).toContain('Aucune donnée');
   });
 
+  it('distingue les 24 tranches sans trafic de la configuration courante', () => {
+    const timeline = Array.from({ length: 24 }, (_, i) => ({
+      timestamp: new Date(Date.UTC(2026, 11, 26, i, 15, 12)).toISOString(),
+      allowed: 0,
+      blocked: 0,
+    }));
+    request().flush({
+      total: 0,
+      allowed: 0,
+      blocked: 0,
+      total_clients: 4,
+      total_groups: 2,
+      active_lists: 7,
+      timeline,
+      top_blocked: [],
+      top_clients: [],
+      recent_queries: [],
+    });
+    fixture.detectChanges();
+    expect(text('app-traffic-chart')).toContain('Aucune requête DNS sur les 24 dernières heures');
+    expect(text('.network')).toContain('Clients enregistrés');
+    expect(text('.network dd')).toBe('4');
+    expect(text('#clients-title')).toContain('Adresses IP');
+    expect(text('.metrics div:last-child dd')).toBe('—');
+  });
+
   it('conserve les compteurs de configuration lorsque le trafic est nul', () => {
     request().flush({
       ...sample,

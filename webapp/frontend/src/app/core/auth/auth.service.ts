@@ -1,8 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, OnDestroy, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { catchError, EMPTY, map, Observable } from 'rxjs';
+import { catchError, EMPTY, map, Observable, throwError } from 'rxjs';
 import { AuthApi, Credentials, LoginResponse } from './auth-api';
+import { normalizeUsername, validPassword } from './login-credentials';
 
 interface AdminSession {
   username: string;
@@ -31,8 +32,14 @@ export class AuthService implements OnDestroy {
     return this.session()?.token ?? null;
   }
 
-  login(credentials: Credentials): Observable<void> {
-    return this.api.login(credentials).pipe(map((response) => this.startSession(response)));
+  login({ username, password }: Credentials): Observable<void> {
+    const normalized = normalizeUsername(username);
+    if (!normalized || !validPassword(password)) {
+      return throwError(() => new HttpErrorResponse({ status: 422 }));
+    }
+    return this.api
+      .login({ username: normalized, password })
+      .pipe(map((response) => this.startSession(response)));
   }
 
   endSession(): void {

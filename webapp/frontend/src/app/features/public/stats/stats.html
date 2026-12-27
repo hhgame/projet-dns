@@ -43,21 +43,25 @@
   @if (stats(); as data) {
     <dl class="metrics">
       <div class="surface total">
-        <dt><app-icon name="pulse" />Requêtes totales</dt>
+        <dt><app-icon name="pulse" />Requêtes sur 24 h</dt>
         <dd>{{ count(data.total) }}</dd>
       </div>
       <div class="surface">
-        <dt><app-icon name="lists" />Listes actives</dt>
+        <dt><app-icon name="lists" />Listes activées</dt>
         <dd>{{ count(data.activeLists) }}</dd>
       </div>
       <div class="surface">
-        <dt><app-icon name="globe" />Domaines filtrés</dt>
+        <dt><app-icon name="globe" />Domaines distincts</dt>
         <dd>{{ count(data.totalDomains) }}</dd>
       </div>
     </dl>
+    <p class="configuration">
+      Au moment du relevé, chaque domaine des listes noires et blanches activées compte une seule
+      fois, même s’il bénéficie d’une exception.
+    </p>
 
     <section class="surface breakdown" aria-labelledby="breakdown-title">
-      <h2 id="breakdown-title">Répartition des requêtes</h2>
+      <h2 id="breakdown-title">Décisions DNS des 24 dernières heures</h2>
       @if (data.blockRate !== null) {
         <div class="chart">
           <div class="donut">
@@ -100,7 +104,7 @@
           </table>
         </div>
       } @else {
-        <p class="message" role="status">Aucune requête DNS enregistrée pour le moment.</p>
+        <p class="message" role="status">Aucune requête DNS enregistrée sur cette période.</p>
       }
     </section>
   } @else if (loading()) {

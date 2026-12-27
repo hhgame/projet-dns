@@ -1,4 +1,4 @@
-// Contrat provisoire de GET /api/public/stats. Seuls les agrégats sont publics.
+// GET /api/public/stats renvoie le trafic sur 24 h et la configuration au moment du relevé.
 export interface PublicStatsResponse {
   readonly total: number;
   readonly allowed: number;

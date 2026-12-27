@@ -5,6 +5,7 @@ import { finalize } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { Theme } from '../../../core/theme';
 import { Icon } from '../../../shared/icon/icon';
+import { trafficRate } from '../../../shared/traffic-rate';
 import { DashboardStats } from './admin-stats.model';
 import { AdminStatsService } from './admin-stats.service';
 import { TrafficChart } from './traffic-chart';
@@ -27,20 +28,10 @@ export class Dashboard implements OnInit {
   protected readonly error = signal('');
   protected readonly updatedAt = signal('');
   protected readonly count = new Intl.NumberFormat('fr-FR').format;
-  private readonly percent = new Intl.NumberFormat('fr-FR', {
-    style: 'percent',
-    maximumFractionDigits: 1,
-  }).format;
+  protected readonly rate = trafficRate;
 
   ngOnInit(): void {
     this.refresh();
-  }
-
-  protected rate(value: number | null): string {
-    if (value === null) return '—';
-    if (value > 0 && value < 0.001) return '< ' + this.percent(0.001);
-    if (value > 0.999 && value < 1) return '> ' + this.percent(0.999);
-    return this.percent(value);
   }
 
   protected refresh(): void {

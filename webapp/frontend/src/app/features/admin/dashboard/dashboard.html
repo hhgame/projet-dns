@@ -4,7 +4,7 @@
     @if (demo) {
       <span>Démonstration</span>
     }
-    <span>24 dernières heures</span>
+    <span>Trafic des 24 dernières heures</span>
     <span role="status">
       @if (loading() && stats()) {
         Actualisation en cours…
@@ -54,10 +54,10 @@
     <div class="overview">
       <app-traffic-chart class="surface" [points]="data.timeline" />
       <section class="surface network" aria-labelledby="network-title">
-        <h2 id="network-title">Réseau DNS</h2>
+        <h2 id="network-title">Configuration au relevé</h2>
         <dl>
           <div>
-            <dt><app-icon name="clients" />Clients</dt>
+            <dt><app-icon name="clients" />Clients enregistrés</dt>
             <dd>{{ count(data.total_clients) }}</dd>
           </div>
           <div>
@@ -65,7 +65,7 @@
             <dd>{{ count(data.total_groups) }}</dd>
           </div>
           <div>
-            <dt><app-icon name="lists" />Listes actives</dt>
+            <dt><app-icon name="lists" />Listes activées</dt>
             <dd>{{ count(data.active_lists) }}</dd>
           </div>
         </dl>
@@ -90,7 +90,7 @@
         </ol>
       </section>
       <section class="surface" aria-labelledby="clients-title">
-        <h2 id="clients-title">Clients les plus actifs</h2>
+        <h2 id="clients-title">Adresses IP les plus actives</h2>
         <ol>
           @for (item of data.top_clients; track $index) {
             <li>

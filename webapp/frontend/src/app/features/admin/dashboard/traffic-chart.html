@@ -66,5 +66,11 @@
     </div>
   </div>
 } @else {
-  <p role="status">Aucune donnée horaire disponible.</p>
+  <p role="status">
+    {{
+      points().length
+        ? 'Aucune requête DNS sur les 24 dernières heures.'
+        : 'Aucune donnée horaire disponible.'
+    }}
+  </p>
 }

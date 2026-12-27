@@ -46,6 +46,25 @@ describe('AuthService avec contrat HTTP', () => {
     return result;
   }
 
+  it('normalise les accès directs au service et accepte la réponse de session FastAPI', async () => {
+    await expect(
+      firstValueFrom(auth.login({ ...credentials, username: 'teKt' })),
+    ).rejects.toMatchObject({ status: 422 });
+    await expect(
+      firstValueFrom(auth.login({ ...credentials, password: 'court' })),
+    ).rejects.toMatchObject({ status: 422 });
+    http.expectNone('/api/auth/login');
+    const result = firstValueFrom(
+      auth.login({ username: '  TEST  ', password: '  test-password  ' }),
+    );
+    const request = http.expectOne({ method: 'POST', url: '/api/auth/login' });
+    expect(request.request.body).toEqual({ username: 'test', password: '  test-password  ' });
+    const token = 'x'.repeat(41) + '-_';
+    request.flush({ ...response, access_token: token });
+    await result;
+    expect(auth.adminToken()).toBe(token);
+  });
+
   it('envoie le jeton à la déconnexion et ferme la session même en cas d’erreur réseau', async () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     await login(response);

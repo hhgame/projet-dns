@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { Icon } from '../../../shared/icon/icon';
+import { trafficRate } from '../../../shared/traffic-rate';
 import { PublicStats } from './public-stats.model';
 import { PublicStatsService } from './public-stats.service';
 
@@ -22,19 +23,10 @@ export class Stats implements OnInit {
   protected readonly loading = signal(false);
   protected readonly failed = signal(false);
   protected readonly count = new Intl.NumberFormat('fr-FR').format;
-  private readonly formatPercent = new Intl.NumberFormat('fr-FR', {
-    style: 'percent',
-    maximumFractionDigits: 1,
-  }).format;
+  protected readonly percent = trafficRate;
 
   ngOnInit(): void {
     this.refresh();
-  }
-
-  protected percent(rate: number): string {
-    if (rate > 0 && rate < 0.001) return '< ' + this.formatPercent(0.001);
-    if (rate > 0.999 && rate < 1) return '> ' + this.formatPercent(0.999);
-    return this.formatPercent(rate);
   }
 
   protected refresh(): void {

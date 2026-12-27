@@ -52,6 +52,10 @@ describe('Statistiques publiques', () => {
     });
     fixture.detectChanges();
     expect(text('.total dd')).toBe('2 500');
+    expect(text('.total dt')).toContain('24 h');
+    expect(text('#breakdown-title')).toContain('24 dernières heures');
+    expect(text('.metrics')).toContain('Domaines distincts');
+    expect(text('.configuration')).toContain('listes noires et blanches activées');
     expect(text('.metrics > div:nth-child(2) dd')).toBe('8');
     expect(text('.metrics > div:last-child dd')).toBe('10 530');
     expect(text('tbody tr:first-child')).toContain('2 175');
@@ -127,8 +131,19 @@ describe('Statistiques publiques', () => {
   it('distingue un faible taux de blocage d’un taux nul', () => {
     request().flush({ ...sample, allowed: 2499, blocked: 1 });
     fixture.detectChanges();
-    expect(text('.donut strong')).toBe('< 0,1 %');
-    expect(text('tbody tr:first-child td:last-child')).toBe('> 99,9 %');
+    expect(text('.donut strong')).toBe('0,04 %');
+    expect(text('tbody tr:first-child td:last-child')).toBe('99,96 %');
+  });
+
+  it('affiche le centième du serveur et distingue les faibles volumes des zéros', () => {
+    request().flush({ ...sample, total: 32, allowed: 31, blocked: 1, block_rate: 3.13 });
+    fixture.detectChanges();
+    expect(text('.donut strong')).toBe('3,13 %');
+    refresh.click();
+    request().flush({ ...sample, total: 100000, allowed: 99999, blocked: 1, block_rate: 0 });
+    fixture.detectChanges();
+    expect(text('.donut strong')).toBe('< 0,01 %');
+    expect(text('tbody tr:first-child td:last-child')).toBe('> 99,99 %');
   });
 
   it.each([{ total: 1 }, { blocked: -1 }, { active_lists: 1.5 }, { total_domains: 'secret' }])(
