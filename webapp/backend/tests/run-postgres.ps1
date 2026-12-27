@@ -18,7 +18,17 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "PostgreSQL de test indisponible" }
     docker exec $db createuser -p 55432 -U postgres --no-superuser dns_backend
     if ($LASTEXITCODE -ne 0) { throw "Création du rôle de test impossible" }
-    docker run --rm --network "container:$db" vigie-dns-stats-tests tests/stats/postgres.py
+    docker exec $db createuser -p 55432 -U postgres --no-superuser dns_proxy
+    if ($LASTEXITCODE -ne 0) { throw "Création du rôle du proxy impossible" }
+    $migration = (Resolve-Path "$PSScriptRoot/../../../database/migrations/001_initial_schema.sql").Path
+    docker cp $migration "${db}:/tmp/001.sql"
+    if ($LASTEXITCODE -ne 0) { throw "Copie de la migration de test impossible" }
+    docker exec $db psql -q -p 55432 -U postgres -d stats_test -v ON_ERROR_STOP=1 `
+        -v migration_name=001_initial_schema `
+        -c "CREATE TABLE schema_migrations (version text PRIMARY KEY, applied_at timestamptz DEFAULT CURRENT_TIMESTAMP)" `
+        -f /tmp/001.sql
+    if ($LASTEXITCODE -ne 0) { throw "Initialisation du schéma de test impossible" }
+    docker run --rm --network "container:$db" vigie-dns-stats-tests tests/stats/postgres.py tests/admin/postgres_admin.py
     if ($LASTEXITCODE -ne 0) { throw "Échec des tests PostgreSQL" }
 }
 finally {

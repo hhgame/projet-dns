@@ -58,6 +58,7 @@ Compose injecte les variables dans le conteneur. L’application ne lit aucun fi
 - `app/database.py` configure Psycopg 3 synchrone avec 0 à 5 connexions par processus, 10 demandes en attente au maximum, 3 s pour la connexion et 3 s pour l’acquisition. PostgreSQL limite chaque requête à 2 s.
 - `app/health.py` sépare disponibilité HTTP et accès SQL. Seule la seconde sonde emprunte une connexion. Les erreurs publiques restent génériques.
 - `app/stats/` sépare la route HTTP, la requête agrégée et le modèle Pydantic qui contrôle les compteurs et calcule le taux.
+- `app/admin/` contient uniquement les modèles et les lecteurs internes du tableau de bord et des journaux. Aucun routeur administratif n’est enregistré. Les deux adresses prévues renvoient `404` jusqu’au raccordement sécurisé en phase 4B.
 
 Le conteneur de développement utilise un utilisateur non privilégié et un système de fichiers en lecture seule. Le serveur ignore les en-têtes de transfert et aucune origine CORS n’est autorisée explicitement. Voir les [décisions techniques](docs/DECISIONS.md).
 
@@ -72,6 +73,6 @@ docker compose @compose run --rm --no-deps backend-tests tests/integration.py
 
 Le premier lancement de Pytest vérifie la configuration, les sondes, les statistiques, les erreurs, le cycle de vie et OpenAPI avec des paramètres fictifs. L’indisponibilité est reproduite sur le port 1 du conteneur de test.
 
-Le second lancement appelle les trois routes du backend démarré via `web_internal`, sans accès direct à la base. Il nécessite PostgreSQL disponible. Reconstruire les images concernées après modification du code.
+Le second lancement appelle les trois routes du backend démarré via `web_internal`, sans accès direct à la base. Il contrôle aussi l’absence de routes administratives en HTTP et dans OpenAPI. Il nécessite PostgreSQL disponible. Reconstruire les images concernées après modification du code.
 
-Le script PowerShell vérifie la requête SQL sur PostgreSQL 17 avec des tables temporaires minimales. Le serveur jetable stocke ses données en mémoire, sans port publié ni réseau du projet. Seul le conteneur de test partage sa boucle locale, où la connexion est autorisée sans mot de passe. Le script arrête cette instance à la fin.
+Le script PowerShell démarre PostgreSQL 17 en mémoire, sans port publié ni réseau du projet. Seul le conteneur de test partage sa boucle locale, où la connexion est autorisée sans mot de passe. Le script applique la migration initiale inchangée dans cette instance jetable. Les tests administratifs utilisent une copie de la base par scénario, avec écritures DNS par `dns_proxy` et lectures par `dns_backend`. Les tests publics conservent leurs tables temporaires. Le script arrête cette instance à la fin.

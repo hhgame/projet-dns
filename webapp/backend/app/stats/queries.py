@@ -3,7 +3,12 @@ from psycopg.rows import dict_row
 
 # Une seule instruction pour partager le même instantané entre trafic et configuration.
 # Les sous-requêtes indépendantes évitent de multiplier les journaux par les domaines.
-PUBLIC_STATS_SQL = """
+TRAFFIC_WINDOW = """
+    timestamp >= CURRENT_TIMESTAMP - INTERVAL '24 hours'
+    AND timestamp < CURRENT_TIMESTAMP
+"""
+
+PUBLIC_STATS_SQL = f"""
     SELECT
         count(*) AS total,
         count(*) FILTER (WHERE action = 'ALLOWED') AS allowed,
@@ -14,8 +19,7 @@ PUBLIC_STATS_SQL = """
          JOIN lists AS l ON l.id = d.list_id
          WHERE l.enabled) AS total_domains
     FROM query_logs
-    WHERE timestamp >= CURRENT_TIMESTAMP - INTERVAL '24 hours'
-      AND timestamp < CURRENT_TIMESTAMP
+    WHERE {TRAFFIC_WINDOW}
 """
 
 

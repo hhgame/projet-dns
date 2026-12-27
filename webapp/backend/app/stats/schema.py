@@ -9,18 +9,17 @@ Count = Annotated[int, Field(strict=True, ge=0, le=2**53 - 1)]
 Percentage = Annotated[float, Field(ge=0, le=100)]
 
 
-class PublicStats(BaseModel):
-    """Décisions DNS sur 24 h et configuration active au moment de la lecture."""
+class TrafficTotals(BaseModel):
+    """Compteurs de décisions communs aux deux vues."""
 
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     total: Count
     allowed: Count
     blocked: Count
-    active_lists: Count
-    total_domains: Count
     block_rate: Percentage | SkipJsonSchema[None] = Field(
-        default=None, description="Pourcentage omis si le trafic est nul."
+        default=None, exclude_if=lambda rate: rate is None,
+        description="Pourcentage omis si le trafic est nul.",
     )
 
     @model_validator(mode="after")
@@ -33,3 +32,10 @@ class PublicStats(BaseModel):
         else:
             self.block_rate = None
         return self
+
+
+class PublicStats(TrafficTotals):
+    """Décisions DNS sur 24 h et configuration active au moment de la lecture."""
+
+    active_lists: Count
+    total_domains: Count

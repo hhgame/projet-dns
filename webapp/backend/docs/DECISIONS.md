@@ -28,10 +28,19 @@ Le pool démarre sans connexion initiale. Docker vérifie le processus avec `/ap
 - La configuration est celle de l’instantané, sans restriction temporelle. Toutes les listes activées comptent, même vides ou sans groupe, listes blanches et noires confondues. Un domaine présent dans plusieurs listes activées compte une fois. Les exceptions ne sont pas soustraites.
 - Le modèle de réponse limite les données aux agrégats. Des variations de faible volume peuvent rester déductibles sur un petit réseau. La fréquence de publication reste à discuter si le portail devient accessible au-delà du laboratoire.
 
+## Lectures administratives internes — Phase 4A
+
+Chaque lecteur exécute une seule instruction PostgreSQL. Les différents calculs d’une réponse partagent ainsi le même instantané. Le code administratif n’enregistre aucune route. Les modèles public et administratif partagent le contrôle des volumes et du taux, sans inclure de champ individuel dans le modèle public.
+
+- **Tableau de bord** — Même fenêtre glissante de 24 heures que la vue publique. `date_bin` aligne les heures sur le début de la fenêtre et `generate_series` complète les heures sans trafic. Les compteurs de configuration correspondent aux clients enregistrés, à tous les groupes et aux listes activées. Les classements portent sur les journaux, y compris les IP sans fiche client.
+- **Journaux** — Les filtres se cumulent. `strpos` sur du texte en minuscules traite `%` et `_` littéralement. `host(client_ip)` retire le masque. Les noms historiques proviennent de `query_logs`. L’intervalle UTC est fermé à gauche et ouvert à droite. Sans bornes, la lecture couvre tout l’historique disponible.
+- **Pagination** — Le comptage filtré est indépendant du découpage. Une page hors limites conserve le total. Le tri associe `timestamp` et `id` dans le même sens. Entre deux appels, les insertions ou purges peuvent décaler une page. Angular redemande la première si la page disparaît.
+- **À confirmer avec Yasmine** — Toujours 24 tranches, même à trafic nul. Cinq résultats au maximum par tableau. À égalité de volume, départager par domaine croissant ou par adresse en ordre PostgreSQL `INET`. Pour les journaux, exiger `limit=10`, `offset` non négatif et `order` explicite comme dans le service Angular.
+- **Performance** — Mesurer sur un volume représentatif avant toute évolution. Étudier un index `(timestamp DESC, id DESC)`, puis éventuellement `(action, timestamp DESC, id DESC)`. Les recherches de fragments, les classements, le total exact et les grands décalages peuvent rester coûteux. Un index trigramme nécessiterait de réécrire la recherche avec des motifs littéraux échappés et de valider son intérêt. Aucun index ajouté.
+
 ## Propositions à valider
 
 - **Session** — Durée absolue de 15 minutes (900 secondes), jeton aléatoire de 32 octets et stockage de son empreinte en base. Prévoir un premier compte créé par commande administrative dédiée.
-- **Tableau de bord administrateur** — Fenêtre glissante de 24 heures en UTC, 24 tranches horaires et classements de cinq lignes.
 - **Activité** — Limiter l’historique aux 100 dernières lignes sur la période autorisée. Refuser avec `403` si la source ne peut être isolée.
 - **Filtrage** — Refuser avec `409` un changement incompatible ou la perte de la dernière whitelist utilisable d’un groupe en service. Préserver exactement un groupe par défaut.
 - **Imports** — Revalider le fichier à la confirmation, remplacer les domaines en une transaction et inscrire l’administrateur authentifié dans l’historique. Les deux envois actuels ne prouvent pas que la liste est restée inchangée entre eux.
