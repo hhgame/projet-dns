@@ -85,6 +85,11 @@
               "extractLicenses": false,
               "sourceMap": true
             },
+            "integration": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            },
             "development": {
               "fileReplacements": [
                 {
@@ -111,6 +116,10 @@
             },
             "demo": {
               "buildTarget": "frontend:build:demo"
+            },
+            "integration": {
+              "buildTarget": "frontend:build:integration",
+              "proxyConfig": "proxy.integration.json"
             },
             "development": {
               "buildTarget": "frontend:build:development"
