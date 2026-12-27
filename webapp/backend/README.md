@@ -73,6 +73,7 @@ Compose injecte les variables dans le conteneur. L’application ne lit aucun fi
 - `app/main.py` expose la fabrique `create_app` utilisée par Uvicorn. Elle valide la configuration via `app/config.py` et gère le pool pendant le cycle de vie FastAPI.
 - `app/database.py` configure Psycopg 3 synchrone avec 0 à 5 connexions par processus, 10 demandes en attente au maximum, 3 s pour la connexion et 3 s pour l’acquisition. PostgreSQL limite chaque requête à 2 s.
 - `app/health.py` sépare disponibilité HTTP et accès SQL. Seule la seconde sonde emprunte une connexion. Les erreurs publiques restent génériques.
+- `app/auth/sessions.py` crée, vérifie et révoque les sessions en interne avec le pool `dns_backend`. Leur validité est limitée à 900 secondes sans prolongation. Aucune route HTTP ne les utilise encore.
 - `app/stats/` sépare la route HTTP, la requête agrégée et le modèle Pydantic qui contrôle les compteurs et calcule le taux.
 - `app/admin/` contient uniquement les modèles et les lecteurs internes du tableau de bord et des journaux. Aucun routeur administratif n’est enregistré. Les deux adresses prévues renvoient `404` jusqu’au raccordement sécurisé en phase 4B.
 
@@ -87,10 +88,12 @@ docker compose @compose run --rm --no-deps backend-tests tests/integration.py
 & .\webapp\backend\tests\run-postgres.ps1
 ```
 
-Le premier lancement de Pytest vérifie la configuration, les sondes, les statistiques, les erreurs, le cycle de vie, OpenAPI, les identifiants, Argon2id et les refus de la CLI avec des paramètres fictifs. L’indisponibilité est reproduite sur le port 1 du conteneur de test.
+Le premier lancement de Pytest vérifie la configuration, les sondes, les statistiques, les erreurs, le cycle de vie, OpenAPI, les identifiants, Argon2id, les refus de la CLI et la confidentialité des sessions avec des paramètres fictifs. L’indisponibilité est reproduite sur le port 1 du conteneur de test.
 
 Le second lancement appelle les trois routes du backend démarré via `web_internal`, sans accès direct à la base. Il contrôle aussi l’absence de routes administratives en HTTP et dans OpenAPI. Il nécessite PostgreSQL disponible. Reconstruire les images concernées après modification du code.
 
 Le script `tests/run-postgres.ps1` peut aussi être lancé seul, sans Compose ni fichier de secrets. Il démarre PostgreSQL 17 en mémoire, sans réseau externe ni port publié. Les connexions TCP utilisent SCRAM avec des identifiants fictifs. Il exécute le lanceur de migrations sur une base neuve et une base en 001, vérifie les échecs et les droits, puis teste l’import et les décisions du proxy avec ses modules montés en lecture seule.
 
 Les lectures administratives et les créations de comptes utilisent une copie par scénario. Un pseudo-terminal Linux permet de tester la commande réelle et la désactivation de l’écho. Une connexion distincte sous `dns_backend` permet de vérifier le mot de passe fictif. Seule la base des tests statistiques accorde le droit de créer des tables temporaires à `dns_backend`. Enfin, le script rejoue les quatre tests HTTP contre une API éphémère sur la même boucle locale et arrête les conteneurs de test.
+
+Les tests de sessions utilisent également des copies isolées. Ils contrôlent notamment la borne exacte d’expiration sans attendre 15 minutes, la persistance après reconnexion, deux révocations concurrentes et l’annulation d’une création au moment du `COMMIT`.

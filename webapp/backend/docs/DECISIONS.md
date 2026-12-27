@@ -50,7 +50,15 @@ La [migration 002](../../../database/migrations/002_admin_auth.sql) isole les co
 
 - **Création** — Une connexion Psycopg ponctuelle suffit pour une seule transaction. Le rôle peut uniquement insérer l’identifiant et l’empreinte. La contrainte d’unicité arbitre aussi les créations concurrentes. Aucune lecture préalable ni récupération d’identifiant n’est nécessaire.
 - **Mot de passe** — [argon2-cffi](https://argon2-cffi.readthedocs.io/en/stable/api.html) génère le sel de chaque empreinte Argon2id. Paramètres initiaux de 19 Mio, deux itérations et un degré de parallélisme de 1. Le coût reste à mesurer sur la VM. La saisie est conservée à l’identique, avec un minimum de 15 points de code à la création et le plafond de 128 unités UTF-16 du formulaire Angular.
-- **Sessions prévues** — Plusieurs sessions indépendantes de 900 secondes fixes. Le serveur conservera uniquement l’empreinte SHA-256 du jeton aléatoire de 32 octets. La déconnexion révoquera la session courante. Aucun de ces parcours HTTP n’est encore exposé.
+
+### Sessions internes
+
+- **Stockage** — Chaque création génère un jeton opaque avec `secrets.token_urlsafe(32)`. PostgreSQL reçoit uniquement son empreinte SHA-256 en `BYTEA`. Le jeton est remis au code appelant sous forme de `SecretStr` après validation de la [transaction du pool Psycopg](https://www.psycopg.org/psycopg3/docs/api/pool.html). Une collision ne remplace jamais une session existante.
+- **Validité** — Chaque opération ouvre une transaction courte. Le `CURRENT_TIMESTAMP` de PostgreSQL fixe la création et l’échéance à 900 secondes. La lecture exige une expiration strictement future, une session non révoquée et un compte actif. Elle ne prolonge rien. L’identité retournée contient uniquement l’ID, le nom du compte et le rôle `ADMIN`.
+- **Révocation** — Un seul `UPDATE` cible l’empreinte et vérifie à nouveau toutes les conditions de validité. En concurrence, PostgreSQL [réévalue la condition](https://www.postgresql.org/docs/17/transaction-iso.html) après la première écriture. Une seule révocation réussit. Les autres sessions du compte restent indépendantes.
+- **Résultats** — Une session invalide donne `None` à la vérification et `False` à la révocation. Une indisponibilité lève `SessionUnavailable`. Les autres échecs SQL lèvent `SessionStoreError` sans transmettre les diagnostics bruts. Ces opérations restent internes.
+
+La désactivation d’un compte bloque ses sessions tant qu’il reste inactif. Pour éviter qu’une réactivation ultérieure rétablisse les sessions encore valides, la future procédure de désactivation devra aussi les révoquer dans la même transaction.
 
 ## Décisions à coordonner
 
