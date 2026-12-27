@@ -4,10 +4,12 @@
 !requirements-dev.txt
 !app/
 app/**
-!app/*.py
+!app/**/*.py
 !tests/
 tests/**
-!tests/*.py
+!tests/**/*.py
 **/__pycache__/
 **/*.pyc
 **/.env*
+**/secrets/
+**/secrets.py

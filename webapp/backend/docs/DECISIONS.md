@@ -1,6 +1,6 @@
 # Vigie DNS — Décisions techniques
 
-Au 27 décembre 2026, le [socle FastAPI](../README.md) fournit deux sondes techniques. La [matrice API](API_COMPATIBILITY.md) suit séparément les opérations Angular, encore à développer. Les choix ci-dessous couvrent aussi les phases futures.
+Au 27 décembre 2026, le [backend FastAPI](../README.md) fournit les statistiques publiques et deux sondes techniques. La [matrice API](API_COMPATIBILITY.md) distingue les tests backend de l’intégration Angular. Les choix ci-dessous couvrent aussi les phases futures.
 
 ## Décisions retenues côté backend
 
@@ -20,10 +20,18 @@ Au 27 décembre 2026, le [socle FastAPI](../README.md) fournit deux sondes techn
 
 Le pool démarre sans connexion initiale. Docker vérifie le processus avec `/api/health/live`, qui reste accessible pendant une panne SQL. La sonde `/api/health/ready` exécute `SELECT 1` et signale une indisponibilité par HTTP 503. Cette séparation permet de distinguer une panne de l’API d’une difficulté d’accès à la base sans exposer de diagnostic interne.
 
+## Statistiques publiques — Conventions appliquées à confirmer avec Yasmine
+
+- Une instruction SQL renvoie une seule ligne et garantit un instantané cohérent. Les journaux sont comptés sur `[T − 24 h, T[`, où `T` est le début de la transaction PostgreSQL. Les comparaisons entre instants `TIMESTAMPTZ` couvrent 24 heures écoulées indépendamment du fuseau d’affichage.
+- Les décisions `ALLOWED` et `BLOCKED` précèdent la résolution par Unbound. Un échec de résolution ultérieur ne change pas la décision. Le backend rejette tout total incohérent et tout compteur hors des entiers sûrs de JavaScript.
+- Le taux vaut `100 × blocked / total`, arrondi au centième supérieur en cas d’égalité. Sans trafic, la route renvoie HTTP 200 sans `block_rate`. Angular recalcule la proportion à partir des volumes.
+- La configuration est celle de l’instantané, sans restriction temporelle. Toutes les listes activées comptent, même vides ou sans groupe, listes blanches et noires confondues. Un domaine présent dans plusieurs listes activées compte une fois. Les exceptions ne sont pas soustraites.
+- Le modèle de réponse limite les données aux agrégats. Des variations de faible volume peuvent rester déductibles sur un petit réseau. La fréquence de publication reste à discuter si le portail devient accessible au-delà du laboratoire.
+
 ## Propositions à valider
 
 - **Session** — Durée absolue de 15 minutes (900 secondes), jeton aléatoire de 32 octets et stockage de son empreinte en base. Prévoir un premier compte créé par commande administrative dédiée.
-- **Statistiques** — Fenêtre glissante de 24 heures en UTC, 24 tranches horaires, classements de cinq lignes. Compter les décisions DNS, y compris les autorisations suivies d’un échec de résolution. Compter les listes activées et leurs domaines distincts.
+- **Tableau de bord administrateur** — Fenêtre glissante de 24 heures en UTC, 24 tranches horaires et classements de cinq lignes.
 - **Activité** — Limiter l’historique aux 100 dernières lignes sur la période autorisée. Refuser avec `403` si la source ne peut être isolée.
 - **Filtrage** — Refuser avec `409` un changement incompatible ou la perte de la dernière whitelist utilisable d’un groupe en service. Préserver exactement un groupe par défaut.
 - **Imports** — Revalider le fichier à la confirmation, remplacer les domaines en une transaction et inscrire l’administrateur authentifié dans l’historique. Les deux envois actuels ne prouvent pas que la liste est restée inchangée entre eux.

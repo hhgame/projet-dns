@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from . import health
 from .config import load_settings
 from .database import create_pool
+from .stats import routes as stats
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -21,7 +22,7 @@ def create_app() -> FastAPI:
         pool = create_pool(settings)
         app.state.pool = pool
         try:
-            # La première acquisition se fait sur /ready, jamais sur /live.
+            # Seules les routes qui lisent PostgreSQL demandent une connexion.
             pool.open(wait=False)
             yield
         finally:
@@ -43,7 +44,12 @@ def create_app() -> FastAPI:
         except Exception:
             # Éviter la remontée des diagnostics internes dans les traces ASGI.
             logger.error("Erreur interne pendant le traitement HTTP")
-            return JSONResponse(status_code=500, content={"detail": "Erreur interne"})
+            return JSONResponse(
+                status_code=500,
+                content={"detail": "Erreur interne"},
+                headers={"Cache-Control": "no-store"},
+            )
 
     app.include_router(health.router, prefix="/api")
+    app.include_router(stats.router, prefix="/api")
     return app

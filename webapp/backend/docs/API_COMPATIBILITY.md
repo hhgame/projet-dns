@@ -15,7 +15,7 @@ Les sections 2 à 5 du contrat décrivent les appels codés et la section 6 les 
 - **Appel codé** indique qu’Angular sait émettre la requête en production. Le développement simule notamment la connexion et le tableau de bord. Le mode démo simule les services.
 - **ADMIN** exige une session Bearer valide et le rôle exact `ADMIN`. **IP source** désigne un accès sans session limité à l’adresse observée par une chaîne de confiance vérifiée.
 - **Tests API** concerne les tests du backend. **Intégration** désigne les essais de bout en bout avec Angular et l’API réelle.
-- **Phase** indique l’étape prévue pour chaque opération. Après le socle technique (1) viennent les sessions (2), les statistiques publiques (3), le tableau de bord et les journaux (4), l’activité personnelle (5), les listes et domaines (6), puis les imports (7). La recette commune (8) précède les extensions administratives (9).
+- **Phase** identifie le lot de développement. Les statistiques publiques (3) sont indépendantes des sessions (2) et ont été traitées en premier. La recette commune (8) précède les extensions administratives (9).
 
 ## 15 opérations codées dans Angular
 
@@ -23,7 +23,7 @@ Les sections 2 à 5 du contrat décrivent les appels codés et la section 6 les 
 |---|---|---|---|---|---|---|---|
 | POST | `/api/auth/login` | Public | 2 | Appel codé | Absent | Absents | Non testée |
 | POST | `/api/auth/logout` | Bearer valide | 2 | Appel codé | Absent | Absents | Non testée |
-| GET | `/api/public/stats` | Public | 3 | Appel codé | Absent | Absents | Non testée |
+| GET | `/api/public/stats` | Public | 3 | Appel codé | Implémenté | Réussis | Non testée |
 | GET | `/api/me/activity` | IP source | 5 | Appel codé | Absent | Absents | Non testée |
 | GET | `/api/admin/stats` | ADMIN | 4 | Appel codé | Absent | Absents | Non testée |
 | GET | `/api/admin/logs` | ADMIN | 4 | Appel codé | Absent | Absents | Non testée |
@@ -36,6 +36,8 @@ Les sections 2 à 5 du contrat décrivent les appels codés et la section 6 les 
 | DELETE | `/api/admin/lists/{id}/domains/{domain_id}` | ADMIN | 6 | Appel codé | Absent | Absents | Non testée |
 | POST | `/api/admin/lists/{id}/import/preview` | ADMIN | 7 | Appel codé | Absent | Absents | Non testée |
 | POST | `/api/admin/lists/{id}/import` | ADMIN | 7 | Appel codé | Absent | Absents | Non testée |
+
+La fonction TypeScript `toPublicStats` du commit `5adec12` a accepté la réponse HTTP réelle lors d’un contrôle sous Node. Les agrégats ont été vérifiés avec PostgreSQL. Le parcours depuis l’écran Angular reste à tester. Les [conventions de calcul](DECISIONS.md) sont provisoires.
 
 ## 15 opérations administratives proposées
 
