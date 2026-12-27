@@ -47,7 +47,7 @@ Le proxy n'execute pas de resolution recursive lui-meme : Unbound s'en charge.
 
 ![Schema relationnel PostgreSQL](./database-schema.svg)
 
-Le schema SQL versionne est [001_initial_schema.sql](../database/migrations/001_initial_schema.sql). Le service `db-migrate` l'applique et consigne les versions dans `schema_migrations`. La base reelle vit dans le volume `postgres_data`, pas dans un fichier Python.
+Le schéma DNS de [001](../database/migrations/001_initial_schema.sql) est complété par [002](../database/migrations/002_admin_auth.sql) pour les comptes et les sessions. Le service `db-migrate` consigne les versions dans `schema_migrations`. La base réside dans le volume `postgres_data`.
 
 ### Tables et relations
 
@@ -72,7 +72,7 @@ Le schema SQL versionne est [001_initial_schema.sql](../database/migrations/001_
 
 ### Migrations et persistance
 
-Les migrations ne suppriment pas les donnees. Ajouter les evolutions dans un nouveau fichier numerote, par exemple `002_add_...sql`, et executer :
+Pour une base existante, suivre la [mise à jour vers 002](../database/README.md#mise-à-jour-vers-002) avant de relancer Compose. Le service `list-importer` dispose désormais du rôle `dns_importer`. Pour les évolutions suivantes, ajouter un fichier numéroté puis exécuter
 
 ```bash
 docker compose run --rm db-migrate

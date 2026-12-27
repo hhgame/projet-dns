@@ -40,27 +40,19 @@ Chaque lecteur exécute une seule instruction PostgreSQL. Les différents calcul
 
 ## Propositions à valider
 
-- **Session** — Durée absolue de 15 minutes (900 secondes), jeton aléatoire de 32 octets et stockage de son empreinte en base. Prévoir un premier compte créé par commande administrative dédiée.
 - **Activité** — Limiter l’historique aux 100 dernières lignes sur la période autorisée. Refuser avec `403` si la source ne peut être isolée.
 - **Filtrage** — Refuser avec `409` un changement incompatible ou la perte de la dernière whitelist utilisable d’un groupe en service. Préserver exactement un groupe par défaut.
 - **Imports** — Revalider le fichier à la confirmation, remplacer les domaines en une transaction et inscrire l’administrateur authentifié dans l’historique. Les deux envois actuels ne prouvent pas que la liste est restée inchangée entre eux.
 
+## Authentification — Choix retenus côté backend
+
+La [migration 002](../../../database/migrations/002_admin_auth.sql) isole les comptes et sessions dans le schéma `auth`. FastAPI conserve `dns_backend`. L’importeur utilise `dns_importer` pour éviter tout accès aux comptes. La future CLI utilisera `dns_admin_cli` afin que le service web ne puisse pas créer d’administrateur. La [procédure de mise à jour](../../../database/README.md#mise-à-jour-vers-002) inclut la rotation du secret auparavant partagé.
+
+Les phases suivantes prévoient un premier compte créé en ligne de commande et plusieurs sessions indépendantes de 900 secondes fixes. Le serveur conservera uniquement l’empreinte SHA-256 du jeton aléatoire de 32 octets. La déconnexion révoquera la session courante. Aucun de ces parcours applicatifs n’est encore exposé.
+
 ## Décisions à coordonner
 
-### PostgreSQL — Droits à définir avec Hugo avant l’authentification (phase 2)
-
-Le service `list-importer` du [Compose](../../../docker-compose.yml) utilise `dns_backend`, également prévu pour l’API. La [migration initiale](../../../database/migrations/001_initial_schema.sql) attribue à ce rôle la gestion de la configuration, la lecture des journaux et des droits sur les imports. Elle ne crée ni comptes web ni sessions.
-
-Accorder à ce rôle l’accès aux comptes et aux sessions le donnerait aussi à l’importeur. Avant la phase 2, choisir entre deux options et documenter la décision.
-
-- Conserver `dns_backend` pour l’importeur et créer un rôle dédié à l’API.
-- Réserver `dns_backend` à l’API et créer un rôle limité aux besoins de l’importeur.
-
-Convenir avec Hugo des identités SQL, des privilèges par table et séquence, des secrets distincts par service et d’une migration numérotée. En phase 2, vérifier sur une base isolée que l’importeur peut importer sans lire ni modifier les comptes et sessions, que l’API ne peut pas écrire dans les journaux DNS et que le proxy conserve ses droits nécessaires.
-
-### Autres arbitrages d’équipe
-
-- **Hugo** — Confirmer les règles de groupe, les cas IDNA, les IP réellement journalisées et la conservation des données. Définir qui assure la purge hors API.
+- **Hugo** — Revoir la migration, les privilèges et la rotation des secrets avant intégration. Définir la purge des sessions expirées. Confirmer les règles de groupe, les cas IDNA, les IP réellement journalisées et la conservation des données.
 - **Yasmine** — Confirmer les cinq champs de connexion, la durée, les erreurs, les agrégats, la pagination et le traitement des conflits d’import. Décider si une version de liste ou une preuve d’aperçu doit compléter le contrat.
 - **Responsable Nginx à confirmer** — Valider HTTPS sur origine commune, conservation du préfixe `/api`, limitation des tentatives, taille des envois et délais compatibles avec Angular (10 secondes par appel, 60 par envoi multipart).
 - **Nginx et Hugo** — Définir les mandataires de confiance et vérifier la concordance des IP HTTP et DNS sur deux postes. Documenter NAT, réattribution d’adresses et prise en charge IPv4 et IPv6 avant toute ouverture de l’activité personnelle.

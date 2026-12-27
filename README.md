@@ -4,8 +4,12 @@ Le guide d'integration pour les equipes backend/frontend et le schema de la base
 
 ## Demarrage
 
+**Installation existante** — Suivre la [mise à jour vers 002](database/README.md#mise-à-jour-vers-002) avant de relancer Compose.
+
+**Installation neuve**
+
 1. Copier `.env.example` vers `.env`.
-2. Remplacer les trois mots de passe d'exemple par des secrets differents, par exemple avec `openssl rand -hex 32`. Si `.env` existe deja, ajouter les nouvelles variables `DB_PROXY_PASSWORD`, `DB_BACKEND_PASSWORD` et `DNS_BIND_ADDRESS`.
+2. Renseigner cinq mots de passe SQL distincts pour la base, le proxy, le backend, l'importeur et la future CLI. Générer chaque valeur séparément, par exemple avec `openssl rand -hex 32`.
 3. Demarrer la stack avec `docker compose up --build -d`.
 
 Le service `db-migrate` applique les migrations SQL et cree les roles applicatifs avant le demarrage du proxy. Un etat `Exited (0)` pour ce service ponctuel est normal.

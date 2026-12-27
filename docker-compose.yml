@@ -56,6 +56,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       DB_PROXY_PASSWORD: ${DB_PROXY_PASSWORD:?Set DB_PROXY_PASSWORD in .env}
       DB_BACKEND_PASSWORD: ${DB_BACKEND_PASSWORD:?Set DB_BACKEND_PASSWORD in .env}
+      DB_IMPORTER_PASSWORD: ${DB_IMPORTER_PASSWORD:?Set DB_IMPORTER_PASSWORD in .env}
+      DB_ADMIN_CLI_PASSWORD: ${DB_ADMIN_CLI_PASSWORD:?Set DB_ADMIN_CLI_PASSWORD in .env}
     volumes:
       - ./database/migrations:/migrations:ro
     networks:
@@ -104,8 +106,8 @@ services:
       DB_HOST: database
       DB_PORT: "5432"
       DB_NAME: ${DB_NAME:-dnsfilter}
-      DB_USER: dns_backend
-      DB_PASSWORD: ${DB_BACKEND_PASSWORD:?Set DB_BACKEND_PASSWORD in .env}
+      DB_USER: dns_importer
+      DB_PASSWORD: ${DB_IMPORTER_PASSWORD:?Set DB_IMPORTER_PASSWORD in .env}
     volumes:
       - ./data/lists:/app/lists:ro
     networks:

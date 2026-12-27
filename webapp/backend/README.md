@@ -4,6 +4,8 @@ Le backend fournit les statistiques publiques et deux sondes HTTP sous `/api/hea
 
 ## Démarrage local avec PowerShell
 
+Après une installation en 001, suivre la [mise à jour PostgreSQL vers 002](../../database/README.md#mise-à-jour-vers-002). Compose exige aussi les variables de l’importeur et de la future CLI pour valider la configuration. Le conteneur FastAPI reçoit uniquement le mot de passe de `dns_backend`.
+
 Exécuter les commandes depuis la **racine du dépôt** dans une même session PowerShell. Prérequis : Docker Desktop en mode conteneurs Linux avec Compose, port local 8000 libre et configuration du [projet DNS](../../README.md) déjà en place. Pour obtenir une réponse positive de PostgreSQL, le service `database` doit fonctionner dans le même projet Compose et le rôle `dns_backend` doit déjà exister. Aucune installation Python sur Windows n’est nécessaire.
 
 ```powershell
@@ -75,4 +77,6 @@ Le premier lancement de Pytest vérifie la configuration, les sondes, les statis
 
 Le second lancement appelle les trois routes du backend démarré via `web_internal`, sans accès direct à la base. Il contrôle aussi l’absence de routes administratives en HTTP et dans OpenAPI. Il nécessite PostgreSQL disponible. Reconstruire les images concernées après modification du code.
 
-Le script PowerShell démarre PostgreSQL 17 en mémoire, sans port publié ni réseau du projet. Seul le conteneur de test partage sa boucle locale, où la connexion est autorisée sans mot de passe. Le script applique la migration initiale inchangée dans cette instance jetable. Les tests administratifs utilisent une copie de la base par scénario, avec écritures DNS par `dns_proxy` et lectures par `dns_backend`. Les tests publics conservent leurs tables temporaires. Le script arrête cette instance à la fin.
+Le script `tests/run-postgres.ps1` peut aussi être lancé seul, sans Compose ni fichier de secrets. Il démarre PostgreSQL 17 en mémoire, sans réseau externe ni port publié. Les connexions TCP utilisent SCRAM avec des identifiants fictifs. Il exécute le lanceur de migrations sur une base neuve et une base en 001, vérifie les échecs et les droits, puis teste l’import et les décisions du proxy avec ses modules montés en lecture seule.
+
+Les lectures administratives utilisent une copie par scénario. Seule la base des tests statistiques accorde le droit de créer des tables temporaires à `dns_backend`. Enfin, le script rejoue les quatre tests HTTP contre une API éphémère sur la même boucle locale et arrête les conteneurs de test.

@@ -8,6 +8,23 @@ set -eu
 : "${DB_PASSWORD:?DB_PASSWORD must be set}"
 : "${DB_PROXY_PASSWORD:?DB_PROXY_PASSWORD must be set}"
 : "${DB_BACKEND_PASSWORD:?DB_BACKEND_PASSWORD must be set}"
+: "${DB_IMPORTER_PASSWORD:?DB_IMPORTER_PASSWORD must be set}"
+: "${DB_ADMIN_CLI_PASSWORD:?DB_ADMIN_CLI_PASSWORD must be set}"
+
+check_distinct_passwords() {
+    while [ "$#" -gt 1 ]; do
+        current=$1
+        shift
+        for other do
+            if [ "$current" = "$other" ]; then
+                echo "Each PostgreSQL role needs a distinct password" >&2
+                exit 1
+            fi
+        done
+    done
+}
+check_distinct_passwords "$DB_PASSWORD" "$DB_PROXY_PASSWORD" "$DB_BACKEND_PASSWORD" \
+    "$DB_IMPORTER_PASSWORD" "$DB_ADMIN_CLI_PASSWORD"
 
 export PGPASSWORD="$DB_PASSWORD"
 
@@ -15,38 +32,106 @@ until pg_isready -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME"; do
     sleep 2
 done
 
-psql -v ON_ERROR_STOP=1 \
-    -v proxy_password="$DB_PROXY_PASSWORD" \
-    -v backend_password="$DB_BACKEND_PASSWORD" \
-    -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" <<'SQL'
-SELECT format(
-    'CREATE ROLE dns_proxy LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L',
-    :'proxy_password'
-)
-WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dns_proxy')
-\gexec
+# Transaction indépendante des migrations numérotées. Les secrets ne passent pas par argv.
+psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" <<'SQL'
+BEGIN;
+DO $$
+DECLARE
+    app_role TEXT;
+    private_table REGCLASS;
+    logs REGCLASS := to_regclass('public.query_logs');
+    accounts REGCLASS := to_regclass('auth.admin_users');
+    sessions REGCLASS := to_regclass('auth.admin_sessions');
+BEGIN
+    FOREACH app_role IN ARRAY ARRAY['dns_proxy', 'dns_backend', 'dns_importer', 'dns_admin_cli']
+    LOOP
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = app_role) THEN
+            EXECUTE format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE', app_role);
+        ELSIF EXISTS (
+            SELECT 1 FROM pg_roles r WHERE r.rolname = app_role AND (
+                NOT rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication
+                OR rolbypassrls OR EXISTS (
+                    SELECT 1 FROM pg_auth_members WHERE member = r.oid OR roleid = r.oid
+                )
+            )
+        ) THEN
+            RAISE EXCEPTION 'Unexpected privileges or membership for role %', app_role;
+        END IF;
 
-SELECT format('ALTER ROLE dns_proxy PASSWORD %L', :'proxy_password')
-\gexec
+        -- Contrôler les objets déjà présents avant toute rotation. Les droits
+        -- par colonne (y compris via PUBLIC) échappent à has_table_privilege seul.
+        IF logs IS NOT NULL AND (
+            has_table_privilege(app_role, logs, 'DELETE, TRUNCATE, TRIGGER')
+            OR has_any_column_privilege(app_role, logs, 'UPDATE, REFERENCES')
+            OR (app_role <> 'dns_backend' AND has_any_column_privilege(app_role, logs, 'SELECT'))
+            OR (app_role <> 'dns_proxy' AND has_any_column_privilege(app_role, logs, 'INSERT'))
+        ) THEN
+            RAISE EXCEPTION 'Forbidden privileges for % on public.query_logs', app_role;
+        END IF;
 
-SELECT format(
-    'CREATE ROLE dns_backend LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L',
-    :'backend_password'
-)
-WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dns_backend')
-\gexec
+        IF app_role IN ('dns_importer', 'dns_admin_cli') THEN
+            FOREACH private_table IN ARRAY ARRAY[to_regclass('public.clients'), to_regclass('public.exceptions')]
+            LOOP
+                IF has_any_column_privilege(app_role, private_table, 'SELECT, INSERT, UPDATE, REFERENCES')
+                   OR has_table_privilege(app_role, private_table, 'DELETE, TRUNCATE, TRIGGER') THEN
+                    RAISE EXCEPTION 'Forbidden privileges for % on %', app_role, private_table;
+                END IF;
+            END LOOP;
+        END IF;
 
-SELECT format('ALTER ROLE dns_backend PASSWORD %L', :'backend_password')
-\gexec
+        IF has_schema_privilege(app_role, to_regnamespace('auth'), 'CREATE')
+           OR (app_role IN ('dns_proxy', 'dns_importer')
+               AND has_schema_privilege(app_role, to_regnamespace('auth'), 'USAGE')) THEN
+            RAISE EXCEPTION 'Forbidden privileges for % on schema auth', app_role;
+        END IF;
+
+        IF accounts IS NOT NULL AND (
+            has_table_privilege(app_role, accounts, 'DELETE, TRUNCATE, TRIGGER')
+            OR has_any_column_privilege(app_role, accounts, 'UPDATE, REFERENCES')
+            OR (app_role <> 'dns_backend' AND has_any_column_privilege(app_role, accounts, 'SELECT'))
+            OR (app_role <> 'dns_admin_cli' AND has_any_column_privilege(app_role, accounts, 'INSERT'))
+            OR has_column_privilege(app_role, accounts, 'is_active', 'INSERT')
+            OR has_column_privilege(app_role, accounts, 'id', 'INSERT')
+            OR has_column_privilege(app_role, accounts, 'created_at', 'INSERT')
+        ) THEN
+            RAISE EXCEPTION 'Forbidden privileges for % on auth.admin_users', app_role;
+        END IF;
+
+        IF sessions IS NOT NULL AND (
+            has_table_privilege(app_role, sessions, 'DELETE, TRUNCATE, TRIGGER')
+            OR has_any_column_privilege(app_role, sessions, 'REFERENCES')
+            OR (app_role <> 'dns_backend'
+                AND has_any_column_privilege(app_role, sessions, 'SELECT, INSERT, UPDATE'))
+            OR has_column_privilege(app_role, sessions, 'token_digest', 'UPDATE')
+            OR has_column_privilege(app_role, sessions, 'admin_id', 'UPDATE')
+            OR has_column_privilege(app_role, sessions, 'expires_at', 'UPDATE')
+            OR has_column_privilege(app_role, sessions, 'created_at', 'INSERT, UPDATE')
+            OR has_column_privilege(app_role, sessions, 'revoked_at', 'INSERT')
+        ) THEN
+            RAISE EXCEPTION 'Forbidden privileges for % on auth.admin_sessions', app_role;
+        END IF;
+    END LOOP;
+END
+$$;
+
+\getenv proxy_password DB_PROXY_PASSWORD
+\getenv backend_password DB_BACKEND_PASSWORD
+\getenv importer_password DB_IMPORTER_PASSWORD
+\getenv cli_password DB_ADMIN_CLI_PASSWORD
+ALTER ROLE dns_proxy PASSWORD :'proxy_password';
+ALTER ROLE dns_backend PASSWORD :'backend_password';
+ALTER ROLE dns_importer PASSWORD :'importer_password';
+ALTER ROLE dns_admin_cli PASSWORD :'cli_password';
 
 SELECT format('REVOKE CONNECT, TEMPORARY ON DATABASE %I FROM PUBLIC', current_database())
 \gexec
 
 SELECT format(
-    'GRANT CONNECT ON DATABASE %I TO dns_proxy, dns_backend',
+    'GRANT CONNECT ON DATABASE %I TO dns_proxy, dns_backend, dns_importer, dns_admin_cli',
     current_database()
 )
 \gexec
+COMMIT;
 SQL
 
 psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" \

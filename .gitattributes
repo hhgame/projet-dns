@@ -1,0 +1,2 @@
+database/migrations/migrate.sh text eol=lf
+webapp/backend/tests/prepare-postgres.sh text eol=lf

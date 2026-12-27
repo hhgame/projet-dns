@@ -21,11 +21,17 @@ TICK = timedelta(microseconds=1)
 def db():
     # Le compte de préparation ne sert qu'à cloner la base modèle du conteneur.
     name = "test_" + uuid4().hex
-    with psycopg.connect(**LOCAL, dbname="postgres", user="postgres", autocommit=True) as setup:
+    with psycopg.connect(
+        **LOCAL, dbname="postgres", user="postgres", password="test-postgres", autocommit=True
+    ) as setup:
         setup.execute(
             sql.SQL("CREATE DATABASE {} TEMPLATE stats_test").format(sql.Identifier(name))
         )
-    with psycopg.connect(**LOCAL, dbname=name, user="dns_backend") as connection:
+        setup.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(sql.Identifier(name)))
+        setup.execute(
+            sql.SQL("GRANT CONNECT ON DATABASE {} TO dns_backend, dns_proxy").format(sql.Identifier(name))
+        )
+    with psycopg.connect(**LOCAL, dbname=name, user="dns_backend", password="test-dns_backend") as connection:
         assert connection.execute("SELECT current_user").fetchone()[0] == "dns_backend"
         yield connection
 
@@ -37,7 +43,7 @@ def now(db):
 
 def insert(db, rows):
     # Le proxy écrit dans une autre transaction, comme dans le projet.
-    with psycopg.connect(**LOCAL, dbname=db.info.dbname, user="dns_proxy") as proxy:
+    with psycopg.connect(**LOCAL, dbname=db.info.dbname, user="dns_proxy", password="test-dns_proxy") as proxy:
         with proxy.cursor() as cursor:
             cursor.executemany("""
                 INSERT INTO query_logs
@@ -181,7 +187,7 @@ def test_literal_search(db, now):
 
 
 def test_historical_names(db):
-    with psycopg.connect(**LOCAL, dbname=db.info.dbname, user="dns_proxy") as proxy:
+    with psycopg.connect(**LOCAL, dbname=db.info.dbname, user="dns_proxy", password="test-dns_proxy") as proxy:
         proxy.execute("""
             INSERT INTO query_logs (client_ip, domain, qtype, action, reason,
                                     group_id, group_name, matched_list_id, matched_list_name)

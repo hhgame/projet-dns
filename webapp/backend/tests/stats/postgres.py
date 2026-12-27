@@ -11,7 +11,8 @@ def db():
     # Aucune variable de connexion du projet. Les tables temporaires sont propres
     # à chaque session et CURRENT_TIMESTAMP reste fixe dans la transaction.
     with psycopg.connect(
-        host="127.0.0.1", port=55432, dbname="stats_test", user="dns_backend",
+        host="127.0.0.1", port=55432, dbname="temp_stats", user="dns_backend",
+        password="test-dns_backend",
         connect_timeout=3,
     ) as connection:
         connection.execute("""

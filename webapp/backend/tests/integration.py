@@ -1,18 +1,23 @@
-"""Tests HTTP explicites contre le service Compose, sans accès direct à la base."""
+"""Tests HTTP contre le service Compose ou la boucle locale du lanceur isolé."""
+
+import os
 
 import httpx2
 import pytest
 
+HOST = "127.0.0.1" if os.getenv("TEST_LOOPBACK") == "1" else "backend"
+API = f"http://{HOST}:8000/api"
+
 
 @pytest.mark.parametrize(("route", "expected"), [("live", "ok"), ("ready", "ready")])
 def test_running_backend(route, expected):
-    response = httpx2.get(f"http://backend:8000/api/health/{route}", timeout=8, trust_env=False)
+    response = httpx2.get(f"{API}/health/{route}", timeout=8, trust_env=False)
     assert response.status_code == 200
     assert response.json() == {"status": expected}
 
 
 def test_running_public_stats():
-    response = httpx2.get("http://backend:8000/api/public/stats", timeout=10, trust_env=False)
+    response = httpx2.get(f"{API}/public/stats", timeout=10, trust_env=False)
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     data = response.json()
@@ -26,7 +31,7 @@ def test_running_public_stats():
 
 
 def test_admin_is_not_exposed():
-    with httpx2.Client(base_url="http://backend:8000/api/", trust_env=False) as client:
+    with httpx2.Client(base_url=f"{API}/", trust_env=False) as client:
         for path in ("admin/stats", "admin/logs"):
             assert client.get(path).status_code == 404
         spec = client.get("openapi.json").json()
