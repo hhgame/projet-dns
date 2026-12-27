@@ -29,7 +29,7 @@ describe('Administration avec simulation de développement', () => {
     expect(auth.hasAdminAccess()).toBe(false);
   });
 
-  it('ouvre le tableau de bord, les six rubriques et ferme la session', async () => {
+  it('ouvre le tableau de bord et protège les routes après déconnexion', async () => {
     const harness = await RouterTestingHarness.create('/login');
     const login = harness.routeNativeElement!;
     expect(login.textContent).toContain('Simulation locale');
@@ -50,6 +50,37 @@ describe('Administration avec simulation de développement', () => {
     expect(page.querySelector('.username')?.textContent).toBe('admin');
     expect(TestBed.inject(AuthService).adminToken()).toBeNull();
     await vi.waitFor(() => expect(page.querySelectorAll('app-dashboard tbody tr')).toHaveLength(5));
+
+    await harness.navigateByUrl('/login');
+    expect(router.url).toBe('/admin/dashboard');
+    await harness.navigateByUrl('/');
+    const home = harness.routeNativeElement!;
+    expect(home.querySelector('main h1')?.textContent).toBe('Filtrage DNS');
+    const link = home.querySelector<HTMLAnchorElement>('header a[href="/admin/dashboard"]')!;
+    expect(link.textContent.trim()).toBe('Espace administrateur');
+    link.click();
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/admin/dashboard');
+
+    harness.routeNativeElement!.querySelector<HTMLButtonElement>('aside button')!.click();
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/login');
+    expect(TestBed.inject(AuthService).hasAdminAccess()).toBe(false);
+    await harness.navigateByUrl('/admin/logs');
+    expect(router.url).toBe('/login');
+    await harness.navigateByUrl('/admin/lists');
+    expect(router.url).toBe('/login');
+    await harness.navigateByUrl('/admin/exceptions');
+    expect(router.url).toBe('/login');
+    expect(harness.routeNativeElement!.querySelector('aside')).toBeNull();
+  });
+
+  it('ouvre les six rubriques et signale les données indisponibles en session locale', async () => {
+    await firstValueFrom(
+      TestBed.inject(AuthService).login({ username: 'admin', password: 'Vigie-Demo-21!' }),
+    );
+    const harness = await RouterTestingHarness.create('/admin/dashboard');
+    const page = harness.routeNativeElement!;
     const links = [...page.querySelectorAll<HTMLAnchorElement>('nav a')];
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/admin/dashboard',
@@ -78,28 +109,13 @@ describe('Administration avec simulation de développement', () => {
         expect(page.querySelector('app-admin-logs')).not.toBeNull();
         expect(page.querySelector('app-admin-logs tbody')).toBeNull();
       }
+      if (link.pathname === '/admin/exceptions') {
+        expect(page.querySelector('app-admin-exceptions [role=alert]')?.textContent).toContain(
+          'démonstration',
+        );
+        expect(page.querySelector('app-admin-exceptions tbody')).toBeNull();
+      }
       expect(link.getAttribute('aria-current')).toBe('page');
     }
-
-    await harness.navigateByUrl('/login');
-    expect(router.url).toBe('/admin/dashboard');
-    await harness.navigateByUrl('/');
-    const home = harness.routeNativeElement!;
-    expect(home.querySelector('main h1')?.textContent).toBe('Filtrage DNS');
-    const link = home.querySelector<HTMLAnchorElement>('header a[href="/admin/dashboard"]')!;
-    expect(link.textContent.trim()).toBe('Espace administrateur');
-    link.click();
-    await harness.fixture.whenStable();
-    expect(router.url).toBe('/admin/dashboard');
-
-    harness.routeNativeElement!.querySelector<HTMLButtonElement>('aside button')!.click();
-    await harness.fixture.whenStable();
-    expect(router.url).toBe('/login');
-    expect(TestBed.inject(AuthService).hasAdminAccess()).toBe(false);
-    await harness.navigateByUrl('/admin/logs');
-    expect(router.url).toBe('/login');
-    await harness.navigateByUrl('/admin/lists');
-    expect(router.url).toBe('/login');
-    expect(harness.routeNativeElement!.querySelector('aside')).toBeNull();
   });
 });

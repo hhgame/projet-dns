@@ -1,12 +1,12 @@
 # Vigie DNS — contrat d’interface Angular et FastAPI
 
-**Point d’avancement du 26 décembre 2026** · Frontend de référence `082bd53` · Contrat provisoire pour le développement de FastAPI.
+**Point d’avancement du 27 décembre 2026** · Contrat provisoire pour le développement de FastAPI.
 
-**Périmètre du premier raccordement** — Angular sait émettre **15 opérations HTTP**. Les sections 2 à 5 décrivent les requêtes codées et les réponses que l’interface sait lire. Le dépôt ne contient encore ni application FastAPI, ni schéma OpenAPI, ni configuration Nginx. Les statuts HTTP et les règles de calcul à convenir sont des propositions pour le serveur. Les exemples sont fictifs et indépendants, sauf mention contraire.
+**Périmètre du premier raccordement** — Angular sait émettre **19 opérations HTTP**. Les sections 2 à 5 décrivent les requêtes codées et les réponses que l’interface sait lire. La branche frontend ne contient pas le serveur. La disponibilité des appels dépend du déploiement de FastAPI. Les statuts HTTP et les règles de calcul à convenir sont des propositions pour le serveur. Les exemples sont fictifs et indépendants, sauf mention contraire.
 
-**Travail ultérieur** — La section 6 propose des routes pour les trois écrans restants et distingue la piste de renouvellement de session. Aucun service Angular ne les appelle.
+**Travail ultérieur** — La section 6 propose des routes pour les deux écrans restants et distingue la piste de renouvellement de session. Aucun service Angular ne les appelle.
 
-[Avancement](#1-état-davancement) · [Inventaire et conventions](#2-contrat-des-opérations-appelées-par-angular) · [Session et lectures](#3-session-statistiques-activité-et-journaux) · [Listes et imports](#4-listes-domaines-et-imports) · [Erreurs](#5-erreurs-et-comportement-attendu) · [Propositions](#6-opérations-futures-à-valider) · [Intégration](#7-intégration-et-sécurité) · [Recette](#8-décisions-et-recette-commune)
+[Avancement](#1-état-davancement) · [Inventaire et conventions](#2-contrat-des-opérations-appelées-par-angular) · [Session et lectures](#3-session-statistiques-activité-et-journaux) · [Listes, imports et exceptions](#4-listes-domaines-imports-et-exceptions) · [Erreurs](#5-erreurs-et-comportement-attendu) · [Propositions](#6-opérations-futures-à-valider) · [Intégration](#7-intégration-et-sécurité) · [Recette](#8-décisions-et-recette-commune)
 
 ## 1. État d’avancement
 
@@ -14,16 +14,17 @@ Le portail est une application Angular 21.2 standalone rendue dans le navigateur
 
 ### Fonctionnalités et dépendances
 
-| Écran Angular                                          | État côté frontend                                                                                                                  | Dépendance attendue                                                                   |
-| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `/` et page 404                                        | Accueil, navigation publique responsive, thèmes clair et sombre, gestion des URL inconnues                                          | Aucune                                                                                |
-| `/stats`                                               | Agrégats publics, répartition autorisées/bloquées et actualisation                                                                  | Statistiques globales anonymes                                                        |
-| `/me`                                                  | IP détectée, groupe, mode, compteurs, historique, recherche, filtre et pagination locale                                            | Profil et activité limités à l’IP source                                              |
-| `/login` et `/admin`                                   | Validation, connexion, navigation protégée, barre latérale, expiration et déconnexion                                               | Ouverture et révocation de session                                                    |
-| `/admin/dashboard`                                     | Indicateurs, évolution sur 24 h, domaines bloqués, clients actifs et dernières requêtes                                             | Un instantané administrateur                                                          |
-| `/admin/logs`                                          | Journaux en lecture seule, filtres, tri, pagination, actualisation et export CSV de la page                                         | Requêtes paginées et filtrées côté serveur                                            |
-| `/admin/lists`                                         | Recherche et filtres, création, modification, activation, suppression, consultation des domaines, ajout, retrait et import confirmé | Listes, domaines paginés, aperçu et remplacement transactionnel                       |
-| `/admin/exceptions`, `/admin/groups`, `/admin/clients` | Navigation et écran « Page en préparation » uniquement                                                                              | Écrans, services Angular et API à développer, y compris les associations groupe–liste |
+| Écran Angular                     | État côté frontend                                                                                                                  | Dépendance attendue                                                                   |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `/` et page 404                   | Accueil, navigation publique responsive, thèmes clair et sombre, gestion des URL inconnues                                          | Aucune                                                                                |
+| `/stats`                          | Agrégats publics, répartition autorisées/bloquées et actualisation                                                                  | Statistiques globales anonymes                                                        |
+| `/me`                             | IP détectée, groupe, mode, compteurs, historique, recherche, filtre et pagination locale                                            | Profil et activité limités à l’IP source                                              |
+| `/login` et `/admin`              | Validation, connexion, navigation protégée, barre latérale, expiration et déconnexion                                               | Ouverture et révocation de session                                                    |
+| `/admin/dashboard`                | Indicateurs, évolution sur 24 h, domaines bloqués, clients actifs et dernières requêtes                                             | Un instantané administrateur                                                          |
+| `/admin/logs`                     | Journaux en lecture seule, filtres, tri, pagination, actualisation et export CSV de la page                                         | Requêtes paginées et filtrées côté serveur                                            |
+| `/admin/lists`                    | Recherche et filtres, création, modification, activation, suppression, consultation des domaines, ajout, retrait et import confirmé | Listes, domaines paginés, aperçu et remplacement transactionnel                       |
+| `/admin/exceptions`               | Tableau, recherche, filtres, ajout, modification et suppression confirmée                                                           | Exceptions globales ou ciblées et catalogue des blacklists                            |
+| `/admin/groups`, `/admin/clients` | Navigation et écran « Page en préparation » uniquement                                                                              | Écrans, services Angular et API à développer, y compris les associations groupe–liste |
 
 Les [routes publiques](src/app/app.routes.ts), le [menu administrateur](src/app/features/admin/admin-layout.ts) et les [routes administrateur](src/app/features/admin/admin.routes.ts) décrivent la navigation. Le détail des domaines reste dans `/admin/lists`. L’association à un groupe pendant l’import couvre ce seul parcours. La gestion générale des associations reste à développer.
 
@@ -31,37 +32,41 @@ Les [routes publiques](src/app/app.routes.ts), le [menu administrateur](src/app/
 
 Commandes à exécuter dans `webapp/frontend`.
 
-| Configuration | Commande                                | Connexion et déconnexion | `/stats` et `/me` | `/admin/dashboard` | `/admin/logs` et `/admin/lists`      |
-| ------------- | --------------------------------------- | ------------------------ | ----------------- | ------------------ | ------------------------------------ |
-| `development` | `npm.cmd start`                         | Simulées                 | HTTP              | Simulé             | Indisponible avec la session simulée |
-| `demo`        | `npm.cmd start -- --configuration demo` | Simulées                 | Simulées          | Simulé             | Simulés                              |
-| `production`  | `npm.cmd run build`                     | HTTP                     | HTTP              | HTTP               | HTTP                                 |
+| Configuration | Commande                                | Connexion et déconnexion | `/stats` et `/me` | `/admin/dashboard` | `/admin/logs`, `/admin/lists` et `/admin/exceptions` |
+| ------------- | --------------------------------------- | ------------------------ | ----------------- | ------------------ | ---------------------------------------------------- |
+| `development` | `npm.cmd start`                         | Simulées                 | HTTP              | Simulé             | Indisponible avec la session simulée                 |
+| `demo`        | `npm.cmd start -- --configuration demo` | Simulées                 | Simulées          | Simulé             | Simulés                                              |
+| `production`  | `npm.cmd run build`                     | HTTP                     | HTTP              | HTTP               | HTTP                                                 |
 
 En développement, une connexion réussie ne valide donc pas FastAPI. Pour déployer, utiliser exclusivement la sortie `dist/frontend/browser` d’une compilation de production. Une erreur HTTP ne déclenche aucun repli sur des données de démonstration.
 
-Les remplacements de fichiers isolent les données fictives dans [le fournisseur d’authentification](src/app/core/auth/auth.provider.development.ts), [le fournisseur du tableau de bord](src/app/features/admin/dashboard/admin-stats.provider.demo.ts), [le fournisseur des journaux](src/app/features/admin/logs/admin-logs.provider.demo.ts), [le fournisseur des listes](src/app/features/admin/lists/admin-lists.provider.demo.ts), [le service des statistiques publiques](src/app/features/public/stats/public-stats.service.demo.ts) et [le service d’activité](src/app/features/public/my-activity/my-activity.service.demo.ts). Les composants et leurs modèles HTML affichent les valeurs reçues et l’indication du mode actif.
+Les remplacements de fichiers isolent les données fictives dans [le fournisseur d’authentification](src/app/core/auth/auth.provider.development.ts), [le fournisseur du tableau de bord](src/app/features/admin/dashboard/admin-stats.provider.demo.ts), [le fournisseur des journaux](src/app/features/admin/logs/admin-logs.provider.demo.ts), [le fournisseur des listes](src/app/features/admin/lists/admin-lists.provider.demo.ts), [le fournisseur des exceptions](src/app/features/admin/exceptions/admin-exceptions.provider.demo.ts), [le service des statistiques publiques](src/app/features/public/stats/public-stats.service.demo.ts) et [le service d’activité](src/app/features/public/my-activity/my-activity.service.demo.ts). Les composants et leurs modèles HTML affichent les valeurs reçues et l’indication du mode actif.
 
-Le mode se choisit à la compilation dans [angular.json](angular.json). `development` est le mode par défaut de `ng serve`. Sa session locale permet de naviguer, mais `adminToken()` ne fournit aucun jeton aux services HTTP. Les journaux et les listes s’arrêtent avant l’envoi. En `demo`, les modifications des listes restent en mémoire et disparaissent à la déconnexion ou au rechargement. Les simulations des différents écrans sont indépendantes.
+Le mode se choisit à la compilation dans [angular.json](angular.json). `development` est le mode par défaut de `ng serve`. Sa session locale permet de naviguer, mais `adminToken()` ne fournit aucun jeton aux services HTTP. Les journaux, les listes et les exceptions s’arrêtent avant l’envoi. En `demo`, les modifications des listes et des exceptions restent en mémoire et disparaissent à la déconnexion ou au rechargement. Les écrans Listes et Exceptions partagent le même catalogue. Supprimer une blacklist retire ses exceptions spécifiques au prochain chargement.
 
 ## 2. Contrat des opérations appelées par Angular
 
-| Méthode et chemin                                                                             | Appelant                   | Entrée                                              | Succès proposé                                                |
-| --------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------------------- | ------------------------------------------------------------- |
-| [`POST /api/auth/login`](#post-apiauthlogin)                                                  | Connexion administrateur   | JSON `username`, `password`                         | `200` avec identité et jeton                                  |
-| [`POST /api/auth/logout`](#post-apiauthlogout)                                                | Déconnexion administrateur | En-tête `Authorization: Bearer <jeton>`             | `204` sans corps                                              |
-| [`GET /api/public/stats`](#get-apipublicstats)                                                | Statistiques globales      | Aucune                                              | `200` avec agrégats ou `204`                                  |
-| [`GET /api/me/activity`](#get-apimeactivity)                                                  | Mon activité               | Aucune, IP déterminée par le serveur                | `200` avec profil, compteurs et historique ou `204`           |
-| [`GET /api/admin/stats`](#get-apiadminstats)                                                  | Tableau de bord            | En-tête `Authorization: Bearer <jeton>`             | `200` avec compteurs, série, classements et requêtes ou `204` |
-| [`GET /api/admin/logs`](#get-apiadminlogs)                                                    | Journaux DNS               | Jeton Bearer, pagination, ordre et filtres          | `200` avec `total` et `items` ou `204`                        |
-| [`GET /api/admin/lists`](#get-apiadminlists)                                                  | Listes de filtrage         | Jeton Bearer                                        | `200` avec un tableau de listes                               |
-| [`POST /api/admin/lists`](#post-apiadminlists)                                                | Création d’une liste       | Jeton Bearer et JSON                                | `201` avec la liste créée                                     |
-| [`PATCH /api/admin/lists/{id}`](#patch-apiadminlistsid)                                       | Modification ou activation | Jeton Bearer, identifiant et JSON                   | `200` avec la liste mise à jour                               |
-| [`DELETE /api/admin/lists/{id}`](#delete-apiadminlistsid)                                     | Suppression d’une liste    | Jeton Bearer et identifiant                         | `204` sans corps                                              |
-| [`GET /api/admin/lists/{id}/domains`](#get-apiadminlistsiddomains)                            | Domaines de la liste       | Jeton Bearer, `offset`, `limit`, `q` facultatif     | `200` avec `total` et `items`                                 |
-| [`POST /api/admin/lists/{id}/domains`](#post-apiadminlistsiddomains)                          | Ajout d’un domaine         | Jeton Bearer et JSON `domain`                       | `201` avec la liste mise à jour                               |
-| [`DELETE /api/admin/lists/{id}/domains/{domain_id}`](#delete-apiadminlistsiddomainsdomain_id) | Retrait d’un domaine       | Jeton Bearer et identifiants                        | `200` avec la liste mise à jour                               |
-| [`POST /api/admin/lists/{id}/import/preview`](#post-apiadminlistsidimportpreview)             | Aperçu d’import            | Jeton Bearer, fichier et type                       | `200` avec bilan, échantillon, erreurs et groupes             |
-| [`POST /api/admin/lists/{id}/import`](#post-apiadminlistsidimport)                            | Remplacement confirmé      | Jeton Bearer, fichier, type, groupe et confirmation | `200` avec la liste mise à jour                               |
+| Méthode et chemin                                                                             | Appelant                     | Entrée                                              | Succès proposé                                                |
+| --------------------------------------------------------------------------------------------- | ---------------------------- | --------------------------------------------------- | ------------------------------------------------------------- |
+| [`POST /api/auth/login`](#post-apiauthlogin)                                                  | Connexion administrateur     | JSON `username`, `password`                         | `200` avec identité et jeton                                  |
+| [`POST /api/auth/logout`](#post-apiauthlogout)                                                | Déconnexion administrateur   | En-tête `Authorization: Bearer <jeton>`             | `204` sans corps                                              |
+| [`GET /api/public/stats`](#get-apipublicstats)                                                | Statistiques globales        | Aucune                                              | `200` avec agrégats ou `204`                                  |
+| [`GET /api/me/activity`](#get-apimeactivity)                                                  | Mon activité                 | Aucune, IP déterminée par le serveur                | `200` avec profil, compteurs et historique ou `204`           |
+| [`GET /api/admin/stats`](#get-apiadminstats)                                                  | Tableau de bord              | En-tête `Authorization: Bearer <jeton>`             | `200` avec compteurs, série, classements et requêtes ou `204` |
+| [`GET /api/admin/logs`](#get-apiadminlogs)                                                    | Journaux DNS                 | Jeton Bearer, pagination, ordre et filtres          | `200` avec `total` et `items` ou `204`                        |
+| [`GET /api/admin/lists`](#get-apiadminlists)                                                  | Listes de filtrage           | Jeton Bearer                                        | `200` avec un tableau de listes                               |
+| [`POST /api/admin/lists`](#post-apiadminlists)                                                | Création d’une liste         | Jeton Bearer et JSON                                | `201` avec la liste créée                                     |
+| [`PATCH /api/admin/lists/{id}`](#patch-apiadminlistsid)                                       | Modification ou activation   | Jeton Bearer, identifiant et JSON                   | `200` avec la liste mise à jour                               |
+| [`DELETE /api/admin/lists/{id}`](#delete-apiadminlistsid)                                     | Suppression d’une liste      | Jeton Bearer et identifiant                         | `204` sans corps                                              |
+| [`GET /api/admin/lists/{id}/domains`](#get-apiadminlistsiddomains)                            | Domaines de la liste         | Jeton Bearer, `offset`, `limit`, `q` facultatif     | `200` avec `total` et `items`                                 |
+| [`POST /api/admin/lists/{id}/domains`](#post-apiadminlistsiddomains)                          | Ajout d’un domaine           | Jeton Bearer et JSON `domain`                       | `201` avec la liste mise à jour                               |
+| [`DELETE /api/admin/lists/{id}/domains/{domain_id}`](#delete-apiadminlistsiddomainsdomain_id) | Retrait d’un domaine         | Jeton Bearer et identifiants                        | `200` avec la liste mise à jour                               |
+| [`POST /api/admin/lists/{id}/import/preview`](#post-apiadminlistsidimportpreview)             | Aperçu d’import              | Jeton Bearer, fichier et type                       | `200` avec bilan, échantillon, erreurs et groupes             |
+| [`POST /api/admin/lists/{id}/import`](#post-apiadminlistsidimport)                            | Remplacement confirmé        | Jeton Bearer, fichier, type, groupe et confirmation | `200` avec la liste mise à jour                               |
+| [`GET /api/admin/exceptions`](#get-apiadminexceptions)                                        | Exceptions                   | Jeton Bearer                                        | `200` avec un tableau d’exceptions                            |
+| [`POST /api/admin/exceptions`](#post-apiadminexceptions)                                      | Création d’une exception     | Jeton Bearer et JSON                                | `201` avec l’exception créée                                  |
+| [`PATCH /api/admin/exceptions/{id}`](#patch-apiadminexceptionsid)                             | Modification d’une exception | Jeton Bearer, identifiant et JSON partiel           | `200` avec l’exception modifiée                               |
+| [`DELETE /api/admin/exceptions/{id}`](#delete-apiadminexceptionsid)                           | Suppression d’une exception  | Jeton Bearer et identifiant                         | `204` sans corps                                              |
 
 Seuls les journaux et la consultation des domaines utilisent des paramètres de requête. Les statistiques publiques et l’activité personnelle sont accessibles sans session administrateur. Angular transmet le jeton pour les routes `/api/admin/` et la déconnexion.
 
@@ -349,7 +354,7 @@ Authorization: Bearer <access_token>
 
 **Erreurs** — `401`, `403`, `422` pour une pagination, un tri, une décision ou un intervalle invalide, `5xx` en cas d’échec de lecture. L’interface retire les lignes et désactive l’export.
 
-## 4. Listes, domaines et imports
+## 4. Listes, domaines, imports et exceptions
 
 ### Listes de filtrage
 
@@ -624,6 +629,65 @@ En mode `demo` uniquement, [la simulation des domaines](src/app/features/admin/l
 
 **Erreurs** — `401`, `403`, `404` si la liste a disparu, `409` en cas de changement de type ou de groupe depuis l’aperçu, `413` si le fichier est trop volumineux, `422` pour une confirmation absente ou fausse, un groupe invalide, un fichier vide ou un domaine refusé. Un échec serveur doit annuler la transaction. Un délai dépassé côté navigateur ne permet pas de déduire le résultat en base.
 
+### Exceptions de blacklist
+
+**Statut** — Les quatre appels sont codés côté [Angular](src/app/features/admin/exceptions/admin-exceptions.service.ts). La matrice `webapp/backend/docs/API_COMPATIBILITY.md` de `origin/feature/backend` au commit `4497c65` reprend ces opérations en phase 9. FastAPI ne les expose pas encore. Le format ci-dessous constitue la cible d’intégration.
+
+**Accès** — Jeton Bearer et rôle `ADMIN` obligatoires pour chaque appel. Aucun paramètre de requête. Dans les chemins, `id` identifie une exception, pas une liste. Appliquer les erreurs communes `401`, `403` et `5xx` de la section 5.
+
+**[Modèle Angular](src/app/features/admin/exceptions/admin-exceptions.model.ts)** — `id` est l’identifiant en lecture seule, `domain` une chaîne normalisée selon la section 4, `list_id` un identifiant de blacklist ou `null` pour une exception globale. Les trois propriétés sont obligatoires en réponse. Le schéma ne contient ni champ `enabled` ni association directe à un groupe dans `exceptions`.
+
+Le [proxy](../../dns-proxy/db.py) compare le domaine et ses suffixes parents, sans le dernier label isolé pour un nom composé. Ainsi, `exemple.org` couvre `www.exemple.org`. Le proxy consulte les exceptions lorsqu’une blacklist active du groupe correspond. Une exception ciblée ne neutralise que sa propre blacklist. Une autre blacklist correspondante peut encore bloquer la requête. Une exception globale concerne toutes les blacklists. Le mode whitelist ignore les exceptions. L’unicité d’un domaine global repose sur l’index partiel `idx_exceptions_global_domain`. Pour une exception ciblée, l’unicité porte sur `(list_id, domain)`.
+
+### GET /api/admin/exceptions
+
+Lister toutes les exceptions globales et ciblées, par identifiant croissant. Le portail charge en parallèle `GET /api/admin/lists` pour associer les noms aux identifiants. Il filtre localement par domaine, nom de blacklist, portée et blacklist. Seules les listes de type `blacklist` sont proposées dans le formulaire, y compris les inactives. Une référence introuvable reste spécifique. Aucune conversion implicite vers une exception globale.
+
+Exemple sans corps, `GET /api/admin/exceptions`. Réponse `200` avec un tableau d’exceptions. Renvoyer `[]` si la collection est vide. Angular refuse les identifiants et les couples domaine–portée en double.
+
+```json
+[
+  { "id": 31, "domain": "portail.example", "list_id": null },
+  { "id": 32, "domain": "cours.example", "list_id": 22 }
+]
+```
+
+### POST /api/admin/exceptions
+
+Créer une exception avec un corps JSON. Exiger `domain` et `list_id`, y compris un `null` explicite pour la portée globale. Vérifier la liste ciblée. Exemple de corps pour `POST /api/admin/exceptions`.
+
+```json
+{ "domain": "support.example", "list_id": 22 }
+```
+
+**Réponse · 201** — Exception créée après normalisation.
+
+```json
+{ "id": 33, "domain": "support.example", "list_id": 22 }
+```
+
+**Erreurs** — `404` si la liste est absente, `409` pour un doublon de même portée, `422` pour un domaine incorrect, une portée omise ou une whitelist ciblée.
+
+### PATCH /api/admin/exceptions/{id}
+
+Modifier le domaine ou la portée d’une exception. Angular envoie uniquement les champs modifiés dans le corps JSON, `domain`, `list_id` ou les deux. Un champ omis reste inchangé. Un `list_id` explicitement nul rend l’exception globale. Aucun appel n’est effectué si les deux valeurs normalisées sont inchangées. Exemple de passage à la portée globale avec `PATCH /api/admin/exceptions/33`.
+
+```json
+{ "list_id": null }
+```
+
+**Réponse · 200** — Exception modifiée.
+
+```json
+{ "id": 33, "domain": "support.example", "list_id": null }
+```
+
+**Erreurs** — `404` si l’exception ou la liste est absente, `409` pour un doublon après modification, `422` pour un corps invalide ou une cible incompatible.
+
+### DELETE /api/admin/exceptions/{id}
+
+Après confirmation dans le portail, supprimer uniquement l’exception indiquée. Exemple sans corps, `DELETE /api/admin/exceptions/33`. Réponse `204` sans JSON. Prévoir `404` si elle n’existe plus et `422` pour un identifiant invalide. Les domaines des listes restent inchangés.
+
 ## 5. Erreurs et comportement attendu
 
 L’interface exploite le statut HTTP. Elle n’affiche pas le détail brut du serveur. Pour les erreurs métier, proposer un objet JSON avec un champ `detail` de type chaîne. Pour `422`, un tableau de validation FastAPI reste compatible puisque l’interface utilise uniquement le statut. Ne pas renvoyer en clair les saisies sensibles, le fichier, les données SQL ou une trace interne. Exemple pour `401` sur la connexion.
@@ -653,13 +717,16 @@ L’interface exploite le statut HTTP. Elle n’affiche pas le détail brut du s
 | `404` sur un ajout ou un retrait                                            | Signaler la disparition de la liste ou du domaine.                                                                                                               |
 | `404`, `409`, `413`, `422` à l’analyse ou à l’import                        | Invalider l’aperçu et signaler, selon le statut, une liste absente, un conflit, une taille excessive ou un fichier ou groupe refusé.                             |
 | Échec réseau ou réponse invalide lors du remplacement                       | Ne pas rejouer le remplacement. Inviter à actualiser les listes avant toute nouvelle tentative.                                                                  |
+| `404` sur une écriture d’exception                                          | Fermer la fenêtre et inviter à actualiser les listes et exceptions.                                                                                              |
+| `409` ou `422` sur une écriture d’exception                                 | Signaler un doublon de même portée ou des données invalides. Garder la saisie pour correction.                                                                   |
+| Autre échec d’une écriture d’exception                                      | Aucun succès présumé. Actualiser avant une nouvelle tentative.                                                                                                   |
 | Échec de déconnexion                                                        | Session locale effacée. Le client ne confirme pas la révocation distante.                                                                                        |
 
 ## 6. Opérations futures à valider
 
-**Statut de toute cette section** — Aucun appel Angular ni endpoint FastAPI implémenté. Les 15 opérations administratives ci-dessous proposent un périmètre pour les exceptions, les groupes, leurs associations et les clients. La piste de renouvellement de session est indépendante. Les noms de colonnes et contraintes proviennent de [la migration SQL](../../database/migrations/001_initial_schema.sql). Les choix d’URL, de verbes et de politique de modification restent à approuver.
+**Statut de toute cette section** — Aucun appel Angular ni endpoint FastAPI implémenté. Les 11 opérations administratives ci-dessous proposent un périmètre pour les groupes, leurs associations et les clients. La piste de renouvellement de session est indépendante. Les noms de colonnes et contraintes proviennent de [la migration SQL](../../database/migrations/001_initial_schema.sql). Les choix d’URL, de verbes et de politique de modification restent à approuver.
 
-[Exceptions](#exceptions-de-blacklist) · [Groupes](#groupes-de-filtrage) · [Associations](#associations-entre-groupes-et-listes) · [Clients IP](#clients-ip) · [Renouvellement facultatif](#post-apiauthrefresh)
+[Groupes](#groupes-de-filtrage) · [Associations](#associations-entre-groupes-et-listes) · [Clients IP](#clients-ip) · [Renouvellement facultatif](#post-apiauthrefresh)
 
 ### Conventions des futures routes administratives
 
@@ -667,59 +734,6 @@ L’interface exploite le statut HTTP. Elle n’affiche pas le détail brut du s
 - Tous les paramètres de chemin sont des identifiants obligatoires. Aucun paramètre de requête prévu pour cette première proposition. Les lectures de collections renvoient un tableau JSON trié par `id` croissant ou `[]`. La pagination de ces collections reste à décider en fonction des volumes.
 - Les `GET`, `DELETE` et le `PUT` d’association sont sans corps. Les `POST` et `PATCH` administratifs attendent un objet JSON. Les champs modifiables d’un `PATCH` sont facultatifs individuellement, avec au moins un champ présent. Conserver les valeurs omises. Refuser les champs inconnus ou en lecture seule avec `422`.
 - Les réponses de création et de modification renvoient l’objet complet. Les identifiants sont générés par PostgreSQL. Pour les tables dotées d’horodatages, gérer `created_at` et `updated_at` côté serveur. Les exemples n’exposent pas ces colonnes. Les actions sans réponse JSON renvoient `204`.
-
-### Exceptions de blacklist
-
-**Modèle proposé** — `id` est l’identifiant en lecture seule, `domain` une chaîne normalisée selon la section 4, `list_id` un identifiant de blacklist ou `null` pour une exception globale. Les trois propriétés sont obligatoires en réponse. Le schéma ne contient ni champ `enabled` ni association directe à un groupe dans `exceptions`.
-
-Le [proxy](../../dns-proxy/db.py) compare le domaine et ses suffixes parents, sans le dernier label isolé pour un nom composé. Ainsi, `exemple.org` couvre `www.exemple.org`. Le proxy consulte les exceptions lorsqu’une blacklist active du groupe correspond. Une exception ciblée ne neutralise que sa propre blacklist. Une autre blacklist correspondante peut encore bloquer la requête. Une exception globale concerne toutes les blacklists. Le mode whitelist ignore les exceptions. L’unicité d’un domaine global repose sur l’index partiel `idx_exceptions_global_domain`. Pour une exception ciblée, l’unicité porte sur `(list_id, domain)`.
-
-#### GET /api/admin/exceptions
-
-Lister les exceptions globales et ciblées. Exemple sans corps, `GET /api/admin/exceptions`. Réponse `200` avec un tableau d’exceptions. Seules les erreurs communes sont prévues.
-
-```json
-[
-  { "id": 31, "domain": "portail.example", "list_id": null },
-  { "id": 32, "domain": "cours.example", "list_id": 22 }
-]
-```
-
-#### POST /api/admin/exceptions
-
-Créer une exception. Exiger `domain` et `list_id`, y compris un `null` explicite pour la portée globale. Vérifier la liste ciblée. Exemple de corps pour `POST /api/admin/exceptions`.
-
-```json
-{ "domain": "Support.Example.", "list_id": 22 }
-```
-
-**Réponse · 201** — Exception créée après normalisation.
-
-```json
-{ "id": 33, "domain": "support.example", "list_id": 22 }
-```
-
-**Erreurs** — `404` si la liste est absente, `409` pour un doublon de même portée, `422` pour un domaine incorrect, une portée omise ou une whitelist ciblée.
-
-#### PATCH /api/admin/exceptions/{id}
-
-Modifier le domaine ou la portée d’une exception. Accepter `domain` et/ou `list_id`. Exemple de passage à la portée globale avec `PATCH /api/admin/exceptions/33`.
-
-```json
-{ "list_id": null }
-```
-
-**Réponse · 200** — Exception modifiée.
-
-```json
-{ "id": 33, "domain": "support.example", "list_id": null }
-```
-
-**Erreurs** — `404` si l’exception ou la liste est absente, `409` pour un doublon après modification, `422` pour un corps invalide ou une cible incompatible.
-
-#### DELETE /api/admin/exceptions/{id}
-
-Supprimer uniquement l’exception indiquée. Exemple sans corps, `DELETE /api/admin/exceptions/33`. Réponse `204` sans JSON. Prévoir `404` si elle n’existe plus et `422` pour un identifiant invalide. Les domaines des listes restent inchangés.
 
 ### Groupes de filtrage
 
@@ -858,7 +872,7 @@ Retirer la fiche. Exemple sans corps, `DELETE /api/admin/clients/42`. Réponse `
 
 ### POST /api/auth/refresh
 
-**Option distincte, hors premier raccordement.** Le renouvellement évoqué dans le contrat précédent reste à arbitrer. Angular ne possède ni appel de renouvellement, ni restauration de session, ni gestion de cookie de renouvellement. Ne pas imposer cette dépendance aux 15 opérations actuelles.
+**Option distincte, hors premier raccordement.** Le renouvellement évoqué dans le contrat précédent reste à arbitrer. Angular ne possède ni appel de renouvellement, ni restauration de session, ni gestion de cookie de renouvellement. Ne pas imposer cette dépendance aux 19 opérations actuelles.
 
 La proposition initiale prévoit un cookie de renouvellement valide et obligatoire, sans paramètre d’URL ni jeton Bearer requis. Le nom du cookie, sa durée, sa rotation, sa révocation et la protection contre les requêtes intersites restent à définir. Exemple de corps JSON vide pour `POST /api/auth/refresh`.
 
@@ -900,7 +914,7 @@ Appareil ───── DNS ───► DNS Proxy ── règles et journaux �
 - Le délai Angular est de **10 secondes** par appel et de **60 secondes** pour chacune des deux requêtes multipart. Laisser le navigateur fixer le `Content-Type` et le séparateur multipart. Accorder les limites de poids et les délais de traitement de Nginx et de FastAPI.
 - En production, servir le portail en HTTPS et acheminer `/api/` vers FastAPI via Nginx. Convenir de la conservation ou du retrait du préfixe pour éviter une duplication. Les erreurs de l’API doivent conserver leur statut HTTP, sans renvoyer le fichier `index.html` du portail. Voir [l’architecture du dépôt](../../docs/dns-proxy-guide.md).
 - Aucun proxy local n’est déclaré dans [angular.json](angular.json). Un processus FastAPI sur un autre port ne recevra pas automatiquement les appels. Pour l’essai complet, servir la compilation de production derrière le même point d’entrée que FastAPI, ou prévoir un proxy local équivalent.
-- Les six `GET` utilisent `cache: 'no-store'` dans le client. Prévoir aussi `Cache-Control: no-store` côté serveur pour la session, l’activité personnelle, le tableau de bord, les journaux DNS, les listes et leurs domaines. Exclure les mots de passe et les jetons des journaux.
+- Les sept `GET` utilisent `cache: 'no-store'` dans le client. Prévoir aussi `Cache-Control: no-store` côté serveur pour la session, l’activité personnelle, le tableau de bord, les journaux DNS, les listes, leurs domaines et les exceptions. Exclure les mots de passe et les jetons des journaux.
 - Vérifier le routage avec un accès direct à `/admin/lists` et une requête vers `/api/admin/lists`. Le premier doit charger l’application, qui applique ses guards. Le second doit renvoyer une réponse HTTP de l’API, y compris si la session est absente.
 - La compilation de production ne comporte aucun remplacement de fournisseur par une simulation. Ne pas déployer les sorties `development` ou `demo`. L’absence d’API doit produire une erreur visible. Aucun compte de simulation à créer côté FastAPI.
 
@@ -926,7 +940,7 @@ L’IP identifie la source réseau observée. Elle ne suffit pas à reconnaître
 
 ### Points à valider avec le responsable FastAPI
 
-- [ ] **Routage** — fixer le préfixe transmis à FastAPI, les chemins sans barre finale et le point d’entrée local pour tester les quinze opérations ensemble.
+- [ ] **Routage** — fixer le préfixe transmis à FastAPI, les chemins sans barre finale et le point d’entrée local pour tester les dix-neuf opérations ensemble.
 - [ ] **Authentification** — confirmer JSON, limites de saisie, rôle `ADMIN`, cinq champs de réponse, durée du jeton, révocation, limitation des tentatives et traitement des erreurs `401`, `403`, `422` et `429`.
 - [ ] **Statistiques** — fixer la période, le fuseau, le sens des deux compteurs de filtrage et la convention de `block_rate`. Valider le schéma public sans donnée individuelle.
 - [ ] **Activité** — vérifier la correspondance HTTP/DNS pour IPv4 et IPv6, les mandataires de confiance, les IP partagées, le groupe par défaut, le volume d’historique et la distinction entre absence de données et accès refusé.
@@ -935,8 +949,9 @@ L’IP identifie la source réseau observée. Elle ne suffit pas à reconnaître
 - [ ] **Listes** — valider `domain_count`, les règles de provenance et d’unicité, le traitement des changements de type pour les groupes et exceptions associés, les conflits `409` et la suppression en cascade. Tester les quatre opérations sur une liste de test vide.
 - [ ] **Domaines** — vérifier la normalisation IDNA avec le code Python, le tri, la portée des doublons et les réponses aux ajouts et retraits, notamment sur une liste distante.
 - [ ] **Imports** — valider les deux envois multipart, le choix du groupe, les limites de poids et de durée dans Nginx et FastAPI, les plafonds de l’aperçu et la gestion d’une modification concurrente entre aperçu et confirmation. Vérifier la transaction et l’historique sur une base de test.
-- [ ] **Fonctionnalités futures** — arbitrer les routes de la section 6, la portée des exceptions, la promotion du groupe par défaut, la suppression d’une dernière whitelist, la comparaison des IP et le besoin éventuel de pagination. Traiter le renouvellement séparément.
-- [ ] **Recette commune** — comparer ces exemples au schéma OpenAPI du backend. Tester une connexion suivie de la lecture du tableau de bord puis d’une déconnexion, les six lectures vides, une panne, puis deux clients distincts dont les journaux ne doivent jamais être mélangés.
+- [ ] **Exceptions** — vérifier la normalisation, l’unicité par portée, le changement de cible, les conflits `409` et la suppression en cascade. Tester un domaine bloqué dans deux blacklists avec une exception sur une seule.
+- [ ] **Fonctionnalités futures** — arbitrer les routes de la section 6, la promotion du groupe par défaut, la suppression d’une dernière whitelist, la comparaison des IP et le besoin éventuel de pagination. Traiter le renouvellement séparément.
+- [ ] **Recette commune** — comparer ces exemples au schéma OpenAPI du backend. Tester une connexion suivie de la lecture du tableau de bord puis d’une déconnexion, les sept lectures vides, une panne, puis deux clients distincts dont les journaux ne doivent jamais être mélangés.
 
 ### Scénarios de compatibilité prioritaires
 
@@ -958,6 +973,6 @@ npm.cmd test -- --watch=false
 npm.cmd run build -- --configuration production
 ```
 
-Les tests avec `HttpTestingController` examinent les méthodes, les URL et le traitement des réponses dans [le service d’authentification](src/app/core/auth/auth.service.spec.ts), [la connexion](src/app/features/public/login/login.spec.ts), [les statistiques](src/app/features/public/stats/stats.spec.ts), [le tableau de bord](src/app/features/admin/dashboard/dashboard.spec.ts), [les journaux](src/app/features/admin/logs/admin-logs.spec.ts), [les listes, leurs domaines et leurs imports](src/app/features/admin/lists/admin-lists.spec.ts) et [l’activité](src/app/features/public/my-activity/my-activity.spec.ts). Ils simulent les réponses HTTP. L’isolation des données par FastAPI, le routage via Nginx et la révocation effective des jetons restent à vérifier avec le backend.
+Les tests avec `HttpTestingController` examinent les méthodes, les URL et le traitement des réponses dans [le service d’authentification](src/app/core/auth/auth.service.spec.ts), [la connexion](src/app/features/public/login/login.spec.ts), [les statistiques](src/app/features/public/stats/stats.spec.ts), [le tableau de bord](src/app/features/admin/dashboard/dashboard.spec.ts), [les journaux](src/app/features/admin/logs/admin-logs.spec.ts), [les listes, leurs domaines et leurs imports](src/app/features/admin/lists/admin-lists.spec.ts), [les exceptions](src/app/features/admin/exceptions/admin-exceptions.spec.ts) et [l’activité](src/app/features/public/my-activity/my-activity.spec.ts). Ils simulent les réponses HTTP. L’isolation des données par FastAPI, le routage via Nginx et la révocation effective des jetons restent à vérifier avec le backend.
 
 Les [tests du format et de la simulation](src/app/features/admin/lists/domains/domains.spec.ts) couvrent les doublons, les fichiers invalides et le remplacement en mémoire. Pour essayer les deux types en démonstration, utiliser [local.txt](../../data/lists/blacklists/local.txt) et [minors.txt](../../data/lists/whitelists/minors.txt).
