@@ -1,13 +1,13 @@
 # Vigie DNS — Décisions techniques
 
-Le [backend FastAPI](../README.md) fournit la connexion administrateur, les statistiques publiques et deux sondes techniques. La [matrice API](API_COMPATIBILITY.md) distingue les tests backend de l’intégration Angular. Les choix ci-dessous couvrent aussi les phases futures.
+Le [backend FastAPI](../README.md) fournit la connexion et la déconnexion des administrateurs, les statistiques publiques et deux sondes techniques. La [matrice API](API_COMPATIBILITY.md) distingue les tests backend de l’intégration Angular. Les choix ci-dessous couvrent aussi les phases futures.
 
 ## Décisions retenues côté backend
 
 | Choix | Justification |
 |---|---|
 | Python 3.12 et Docker | Aligner la version Python sur le proxy et reproduire l’environnement sans installation Python sur Windows. |
-| Monolithe modulaire | Déployer un seul service en séparant HTTP, modèles, règles métier et SQL pour faciliter la lecture et les tests. |
+| Monolithe modulaire | Partager le code entre le serveur FastAPI et la CLI ponctuelle tout en séparant leurs processus et leurs droits SQL. |
 | FastAPI, Pydantic, OpenAPI et préfixe `/api` | Décrire les entrées et sorties, limiter les champs exposés selon le public et comparer l’interface générée au contrat Angular. |
 | PostgreSQL existant, Psycopg 3 synchrone avec pool | Partager la source de vérité avec le proxy, borner les connexions et garder les transactions explicites. |
 | SQL paramétré | Séparer les données des instructions SQL. Choisir les colonnes et sens de tri dans une liste autorisée. |
@@ -66,9 +66,14 @@ La désactivation d’un compte bloque ses sessions tant qu’il reste inactif. 
 - **Limitation** — Un verrou protège le décompte des cinq tentatives sur 60 secondes glissantes, succès compris. Une horloge monotone évite les effets des corrections de l’heure système. À 1 024 identifiants actifs, tout nouvel identifiant reçoit `429` jusqu’à libération d’une place. Aucun compteur actif n’est évincé. Un sémaphore limite à deux les vérifications simultanées.
 - **Limites** — Un tiers peut consommer le quota d’un compte ou saturer les compteurs. Chaque processus Uvicorn détient ses propres limites, perdues au redémarrage. Conserver un seul processus pour ce déploiement et coordonner avec Nginx une limitation complémentaire par source avant exposition réseau.
 
+### Déconnexion et autorisations
+
+- **Déconnexion** — Le [Bearer FastAPI](https://fastapi.tiangolo.com/reference/security/#fastapi.security.HTTPBearer) est extrait sans lecture SQL. La révocation conditionnelle valide déjà le compte et la session. Un seul appel concurrent peut obtenir `204`. Par convention, un jeton expiré ou déjà révoqué donne `401` avec le même défi Bearer qu’un jeton invalide. Le filtrage des erreurs de corps JSON par `LoginRoute` reste limité à la connexion.
+- **Routes administratives futures** — Utiliser `Depends(require_admin)`. Sa dépendance `get_current_admin` vérifie la session en base et retourne l’identité interne. Le contrôle du rôle exact `ADMIN` réutilise cette identité sans nouvelle requête. Une session invalide entraîne `401`, un rôle insuffisant `403`. Aucun traitement métier ne doit précéder ces contrôles.
+
 ## Décisions à coordonner
 
 - **Hugo** — Revoir la migration, les privilèges et la rotation des secrets avant intégration. Définir la purge des sessions expirées. Confirmer les règles de groupe, les cas IDNA, les IP réellement journalisées et la conservation des données.
-- **Yasmine** — Confirmer les cinq champs de connexion, la durée, les erreurs, les agrégats, la pagination et le traitement des conflits d’import. Décider si une version de liste ou une preuve d’aperçu doit compléter le contrat.
+- **Yasmine** — Le contrat `ebadb30` reprend les cinq champs de connexion et les 900 secondes. Valider ensemble le `401` après expiration ou révocation, les agrégats, la pagination et les conflits d’import. Décider si une version de liste ou une preuve d’aperçu doit compléter le contrat.
 - **Responsable Nginx à confirmer** — Valider HTTPS sur origine commune, conservation du préfixe `/api`, limitation des tentatives, taille des envois et délais compatibles avec Angular (10 secondes par appel, 60 par envoi multipart).
 - **Nginx et Hugo** — Définir les mandataires de confiance et vérifier la concordance des IP HTTP et DNS sur deux postes. Documenter NAT, réattribution d’adresses et prise en charge IPv4 et IPv6 avant toute ouverture de l’activité personnelle.

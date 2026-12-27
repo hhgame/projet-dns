@@ -1,28 +1,28 @@
 # Vigie DNS — Compatibilité Angular et FastAPI
 
-Référence du 26 décembre 2026 sur `origin/feature/frontend` au commit `5adec12e811674226aee404631baac2f2c77487c`. Le contrat cite le code Angular `082bd53`. Seul le document contractuel a changé entre ces deux commits.
+Les 30 couples méthode et chemin de la section 2 du contrat ont été vérifiés dans les services Angular de `origin/feature/frontend` au commit `ebadb30`.
 
 Consulter la version analysée depuis la racine du dépôt, sans changer de branche.
 
 ```powershell
-git show 5adec12:webapp/frontend/API-CONTRACT.md
+git show ebadb30:webapp/frontend/API-CONTRACT.md
 ```
 
-Les sections 2 à 5 du contrat décrivent les appels codés et la section 6 les propositions. Les services et modèles Angular correspondants se trouvent sous `webapp/frontend/src/app/` au même commit.
+Le contrat compare Angular au backend publié `4497c65`. La matrice inclut aussi la déconnexion de la phase 2E locale. Sur les 30 opérations, FastAPI en expose 3, dispose de 2 lectures internes et n’a pas encore implémenté les 25 autres. Les deux sondes de santé sont hors contrat.
 
 ## Lecture de la matrice
 
-- **Appel codé** indique qu’Angular sait émettre la requête en production. Le développement simule notamment la connexion et le tableau de bord. Le mode démo simule les services.
+- **Appel codé** indique que le service TypeScript construit la requête. Aucun parcours complet avec `ebadb30` n’a encore été validé. Voir le [mode integration](../README.md#essais-avec-angular).
 - **ADMIN** exige une session Bearer valide et le rôle exact `ADMIN`. **IP source** désigne un accès sans session limité à l’adresse observée par une chaîne de confiance vérifiée.
 - **Tests API** concerne les tests du backend. **Intégration** désigne les essais de bout en bout avec Angular et l’API réelle.
 - **Phase** identifie le lot de développement. Les statistiques publiques (3) et les lectures administratives internes (4A) précèdent les sessions (2). Le raccordement administratif en HTTP (4B) exige une authentification opérationnelle.
 
-## 15 opérations codées dans Angular
+## Phases 2 à 7 — 15 appels Angular
 
 | Méthode | Chemin | Accès | Phase | Frontend | Backend | Tests API | Intégration |
 |---|---|---|---|---|---|---|---|
-| POST | `/api/auth/login` | Public | 2D | Appel codé | Implémenté | Réussis | Validation TypeScript réussie, écran à tester |
-| POST | `/api/auth/logout` | Bearer valide | 2E | Appel codé | Absent | Absents | Non testée |
+| POST | `/api/auth/login` | Public | 2D | Appel codé | Implémenté | Réussis | Non testée |
+| POST | `/api/auth/logout` | Bearer valide | 2E | Appel codé | Implémenté | Réussis | Non testée |
 | GET | `/api/public/stats` | Public | 3 | Appel codé | Implémenté | Réussis | Non testée |
 | GET | `/api/me/activity` | IP source | 5 | Appel codé | Absent | Absents | Non testée |
 | GET | `/api/admin/stats` | ADMIN | 4A / 4B | Appel codé | Lecture interne prête | Modèles et SQL validés | HTTP à raccorder |
@@ -37,33 +37,37 @@ Les sections 2 à 5 du contrat décrivent les appels codés et la section 6 les 
 | POST | `/api/admin/lists/{id}/import/preview` | ADMIN | 7 | Appel codé | Absent | Absents | Non testée |
 | POST | `/api/admin/lists/{id}/import` | ADMIN | 7 | Appel codé | Absent | Absents | Non testée |
 
+## Contrôles historiques sur `5adec12`
+
 Sous Node, la méthode `AuthService.startSession` extraite de `5adec12` a accepté les cinq champs de la réponse HTTP réelle de connexion. Le jeton conservé correspond à celui vérifié par le backend sur PostgreSQL isolé. Le parcours depuis le formulaire jusqu’au tableau de bord reste à tester après raccordement des routes administratives.
+
+La méthode `HttpAuthApi.logout` du même commit a été testée sous Node avec un adaptateur HTTP vers Uvicorn. Le premier appel sans corps a reçu `204` sans contenu. La convention retenue est `401` pour une session déjà révoquée ou expirée. Angular efface la session locale avant l’appel et ne réessaie pas en cas de panne réseau.
 
 La fonction TypeScript `toPublicStats` du commit `5adec12` a accepté la réponse HTTP réelle lors d’un contrôle sous Node. Les agrégats ont été vérifiés avec PostgreSQL. Le parcours depuis l’écran Angular reste à tester. Les [conventions de calcul](DECISIONS.md) sont provisoires.
 
 En phase 4A, les fonctions TypeScript `toDashboard` et `readPage` du même commit ont accepté des données fictives sérialisées par Pydantic. Les chemins administratifs sont absents d’OpenAPI et renvoient `404`. Après la phase 2, la phase 4B devra contrôler la session et le rôle `ADMIN` avant tout accès SQL, puis tester les réponses HTTP et le parcours Angular.
 
-## 15 opérations administratives proposées
+## Phase 9 — 15 appels Angular
 
-Les services Angular ne les appellent pas encore. Le contrat reste à valider avec Yasmine.
+Les formats des exceptions, groupes, associations et clients servent de cible pour les développements FastAPI.
 
 | Méthode | Chemin | Accès | Phase | Frontend | Backend | Tests API | Intégration |
 |---|---|---|---|---|---|---|---|
-| GET | `/api/admin/exceptions` | ADMIN | 9 | Proposé | Absent | Absents | Non testée |
-| POST | `/api/admin/exceptions` | ADMIN | 9 | Proposé | Absent | Absents | Non testée |
-| PATCH | `/api/admin/exceptions/{id}` | ADMIN | 9 | Proposé | Absent | Absents | Non testée |
-| DELETE | `/api/admin/exceptions/{id}` | ADMIN | 9 | Proposé | Absent | Absents | Non testée |
-| GET | `/api/admin/groups` | ADMIN | 9 | Proposé | Absent | Absents | Non testée |
-| POST | `/api/admin/groups` | ADMIN | 9 | Proposé | Absent | Absents | Non testée |
-| PATCH | `/api/admin/groups/{id}` | ADMIN | 9 | Proposé | Absent | Absents | Non testée |
-| DELETE | `/api/admin/groups/{id}` | ADMIN | 9 | Proposé | Absent | Absents | Non testée |
-| GET | `/api/admin/groups/{group_id}/lists` | ADMIN | 9 | Proposé | Absent | Absents | Non testée |
-| PUT | `/api/admin/groups/{group_id}/lists/{list_id}` | ADMIN | 9 | Proposé | Absent | Absents | Non testée |
-| DELETE | `/api/admin/groups/{group_id}/lists/{list_id}` | ADMIN | 9 | Proposé | Absent | Absents | Non testée |
-| GET | `/api/admin/clients` | ADMIN | 9 | Proposé | Absent | Absents | Non testée |
-| POST | `/api/admin/clients` | ADMIN | 9 | Proposé | Absent | Absents | Non testée |
-| PATCH | `/api/admin/clients/{id}` | ADMIN | 9 | Proposé | Absent | Absents | Non testée |
-| DELETE | `/api/admin/clients/{id}` | ADMIN | 9 | Proposé | Absent | Absents | Non testée |
+| GET | `/api/admin/exceptions` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
+| POST | `/api/admin/exceptions` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
+| PATCH | `/api/admin/exceptions/{id}` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
+| DELETE | `/api/admin/exceptions/{id}` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
+| GET | `/api/admin/groups` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
+| POST | `/api/admin/groups` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
+| PATCH | `/api/admin/groups/{id}` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
+| DELETE | `/api/admin/groups/{id}` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
+| GET | `/api/admin/groups/{group_id}/lists` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
+| PUT | `/api/admin/groups/{group_id}/lists/{list_id}` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
+| DELETE | `/api/admin/groups/{group_id}/lists/{list_id}` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
+| GET | `/api/admin/clients` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
+| POST | `/api/admin/clients` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
+| PATCH | `/api/admin/clients/{id}` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
+| DELETE | `/api/admin/clients/{id}` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
 
 ## Renouvellement facultatif
 

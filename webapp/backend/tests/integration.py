@@ -36,6 +36,6 @@ def test_admin_is_not_exposed():
             assert client.get(path).status_code == 404
         spec = client.get("openapi.json").json()
         assert set(spec["paths"]["/api/auth/login"]) == {"post"}
-        assert "/api/auth/logout" not in spec["paths"]
+        assert set(spec["paths"]["/api/auth/logout"]) == {"post"}
         assert not any(path.startswith("/api/admin") for path in spec["paths"])
         assert not {"AdminStats", "LogsPage", "DnsLog"} & spec["components"]["schemas"].keys()

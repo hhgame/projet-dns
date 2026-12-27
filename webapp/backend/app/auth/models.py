@@ -37,7 +37,7 @@ class LoginResponse(BaseModel):
     expires_in: Literal[900]
 
 
-class LoginError(BaseModel):
+class AuthError(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
     detail: str
