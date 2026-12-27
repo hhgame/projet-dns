@@ -1,5 +1,5 @@
 from argon2 import PasswordHasher, Type
-from argon2.exceptions import InvalidHashError, VerificationError
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
 
 _hasher = PasswordHasher(
@@ -21,10 +21,18 @@ def hash_password(password: str) -> str:
     return _hasher.hash(password)
 
 
+class PasswordVerificationError(Exception):
+    """Empreinte inutilisable ou échec technique de la vérification."""
+
+
 def verify_password(password: str, password_hash: str) -> bool:
     if not password_hash.startswith("$argon2id$"):
-        return False
+        raise PasswordVerificationError()
     try:
         return _hasher.verify(password_hash, password)
-    except (InvalidHashError, VerificationError, UnicodeError):
+    except VerifyMismatchError:
         return False
+    except (InvalidHashError, VerificationError, UnicodeError):
+        pass
+    # Ne pas conserver le diagnostic de la bibliothèque dans la chaîne d'erreurs.
+    raise PasswordVerificationError()

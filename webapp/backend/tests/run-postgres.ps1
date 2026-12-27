@@ -12,7 +12,8 @@ if ($image -notmatch '^sha256:[a-f0-9]{64}$') { throw "Image de test invalide" }
 $db = Invoke-TestDocker run --rm -d --network none --tmpfs /var/lib/postgresql/data `
     -e POSTGRES_DB=stats_test -e POSTGRES_PASSWORD=test-postgres `
     -e POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 `
-    postgres:17-alpine -c listen_addresses=127.0.0.1 -p 55432
+    postgres:17-alpine -c listen_addresses=127.0.0.1 -p 55432 `
+    -c logging_collector=on -c log_filename=test.log
 if ($db -notmatch '^[a-f0-9]{64}$') { throw "PostgreSQL de test invalide" }
 try {
     for ($i = 0; $i -lt 30; $i++) {
@@ -29,7 +30,8 @@ try {
         --mount "type=bind,source=$root/dns-proxy/db.py,target=/proxy/db.py,readonly" `
         --mount "type=bind,source=$root/dns-proxy/import_lists.py,target=/proxy/import_lists.py,readonly" `
         $image tests/stats/postgres.py tests/admin/postgres_admin.py tests/postgres_roles.py `
-        tests/auth/postgres_cli.py tests/auth/postgres_sessions.py tests/auth/postgres_login.py
+        tests/auth/postgres_cli.py tests/auth/postgres_sessions.py tests/auth/postgres_login.py `
+        tests/auth/postgres_http.py
 
     $api = Invoke-TestDocker run --rm -d --network "container:$db" `
         -e APP_ENV=development -e DB_HOST=127.0.0.1 -e DB_PORT=55432 -e DB_NAME=stats_test `

@@ -111,6 +111,26 @@ def test_change_during_verification(client, database, credentials, monkeypatch, 
     assert session_count(database) == 0
 
 
+def test_successes_consume_quota(client, database, credentials):
+    for _ in range(5):
+        assert client.post(PATH, json=credentials).status_code == 200
+    sixth = client.post(PATH, json={**credentials, "username": "OPERATEUR"})
+    assert sixth.status_code == 429
+    assert 1 <= int(sixth.headers["retry-after"]) <= 60
+    assert session_count(database) == 5
+
+
+def test_corrupt_hash_is_internal_error(client, database, credentials, caplog):
+    with connect("postgres", database) as owner:
+        owner.execute("UPDATE auth.admin_users SET password_hash = '$argon2id$invalid'")
+    response = client.post(PATH, json=credentials)
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Erreur interne"}
+    assert session_count(database) == 0
+    if "$argon2" in caplog.text or credentials["password"] in caplog.text:
+        pytest.fail("Erreur non confidentielle", pytrace=False)
+
+
 def test_login_commit_failure(client, database, credentials, caplog):
     # L'insertion réussit, seule la validation de la transaction échoue.
     with connect("postgres", database) as owner:
@@ -209,6 +229,25 @@ def test_concurrent_logout(client, credentials, monkeypatch):
     assert results[0].content == b""
     assert results[1].headers["www-authenticate"] == "Bearer"
     assert all(r.headers["cache-control"] == "no-store" for r in results)
+
+
+def test_logout_commit_failure(client, credentials, database, caplog):
+    headers = login_headers(client, credentials)
+    token = headers["Authorization"].split()[1]
+    with connect("postgres", database) as owner:
+        # La clé NULL est permise. Seule la validation du nouvel horodatage échoue.
+        owner.execute("CREATE TABLE forbidden_times (instant timestamptz PRIMARY KEY)")
+        owner.execute("""
+            ALTER TABLE auth.admin_sessions ADD FOREIGN KEY (revoked_at)
+            REFERENCES forbidden_times(instant) DEFERRABLE INITIALLY DEFERRED
+        """)
+    result = client.post(LOGOUT, headers=headers)
+    assert result.status_code == 500
+    assert result.json() == {"detail": "Erreur interne"}
+    assert result.headers["cache-control"] == "no-store"
+    if token in caplog.text or "forbidden_times" in caplog.text:
+        pytest.fail("Diagnostic de révocation divulgué", pytrace=False)
+    assert sessions.verify_session(client.app.state.pool, token) is not None
 
 
 def test_logout_unavailable_does_not_confirm_revocation(client, credentials, database):

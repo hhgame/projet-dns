@@ -23,8 +23,19 @@ check_distinct_passwords() {
         done
     done
 }
-check_distinct_passwords "$DB_PASSWORD" "$DB_PROXY_PASSWORD" "$DB_BACKEND_PASSWORD" \
-    "$DB_IMPORTER_PASSWORD" "$DB_ADMIN_CLI_PASSWORD"
+
+# Ordre des quatre commandes \password ci-dessous. Les paramètres restent
+# internes au shell. Chaque réponse et sa confirmation occupent une ligne.
+set -- "$DB_PROXY_PASSWORD" "$DB_BACKEND_PASSWORD" "$DB_IMPORTER_PASSWORD" "$DB_ADMIN_CLI_PASSWORD"
+check_distinct_passwords "$DB_PASSWORD" "$@"
+cr=$(printf '\r')
+lf='
+'
+for value do
+    case "$value" in
+        *"$cr"*|*"$lf"*) echo "Role passwords must be single-line" >&2; exit 1 ;;
+    esac
+done
 
 export PGPASSWORD="$DB_PASSWORD"
 
@@ -32,8 +43,14 @@ until pg_isready -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME"; do
     sleep 2
 done
 
-# Transaction indépendante des migrations numérotées. Les secrets ne passent pas par argv.
-psql -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" <<'SQL'
+# Transaction indépendante des migrations numérotées. setsid empêche psql de
+# préférer un terminal à stdin. Le SQL arrive séparément sur le descripteur 3.
+{
+    for value do
+        printf '%s\n%s\n' "$value" "$value"
+    done
+} | setsid psql -X -w -v ON_ERROR_STOP=1 -h "$DB_HOST" -p "$DB_PORT" \
+    -U "$DB_USER" -d "$DB_NAME" -f /dev/fd/3 3<<'SQL'
 BEGIN;
 DO $$
 DECLARE
@@ -114,14 +131,11 @@ BEGIN
 END
 $$;
 
-\getenv proxy_password DB_PROXY_PASSWORD
-\getenv backend_password DB_BACKEND_PASSWORD
-\getenv importer_password DB_IMPORTER_PASSWORD
-\getenv cli_password DB_ADMIN_CLI_PASSWORD
-ALTER ROLE dns_proxy PASSWORD :'proxy_password';
-ALTER ROLE dns_backend PASSWORD :'backend_password';
-ALTER ROLE dns_importer PASSWORD :'importer_password';
-ALTER ROLE dns_admin_cli PASSWORD :'cli_password';
+SET LOCAL password_encryption = 'scram-sha-256';
+\password dns_proxy
+\password dns_backend
+\password dns_importer
+\password dns_admin_cli
 
 SELECT format('REVOKE CONNECT, TEMPORARY ON DATABASE %I FROM PUBLIC', current_database())
 \gexec

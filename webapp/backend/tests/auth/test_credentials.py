@@ -3,7 +3,7 @@ import secrets
 import pytest
 from argon2 import Type, extract_parameters
 
-from app.auth.passwords import hash_password, valid_new_password, verify_password
+from app.auth.passwords import PasswordVerificationError, hash_password, valid_new_password, verify_password
 from app.auth.usernames import normalize_username
 
 
@@ -50,4 +50,6 @@ def test_argon2id_parameters_salt_and_exact_verification():
 
 @pytest.mark.parametrize("invalid", ["", "invalid", "$argon2id$invalid", "$argon2id$é"])
 def test_malformed_hash_is_rejected(invalid):
-    assert not verify_password(secrets.token_urlsafe(), invalid)
+    with pytest.raises(PasswordVerificationError) as error:
+        verify_password(secrets.token_urlsafe(), invalid)
+    assert error.value.__context__ is None

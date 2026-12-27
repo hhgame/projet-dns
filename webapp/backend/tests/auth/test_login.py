@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 import psycopg
 import pytest
+from argon2.exceptions import VerificationError
 from fastapi.testclient import TestClient
 from psycopg_pool import PoolTimeout
 
@@ -146,6 +147,47 @@ def test_capacity_does_not_evict_active_counters(monkeypatch):
     now = 60
     attempts.register("third")
     attempts.register("second")
+
+
+def test_full_capacity_order_and_retry_after(monkeypatch):
+    now = 0
+    monkeypatch.setattr(service, "monotonic", lambda: now)
+    attempts = service.LoginAttempts()
+    attempts.register("first")
+    now = 10
+    attempts.register("second")
+    now = 20
+    for i in range(1022):
+        attempts.register(f"user{i}")
+    now = 30.25
+    attempts.register("first")  # Son compteur reste actif jusqu’à 90,25.
+    with pytest.raises(service.LoginLimited) as full:
+        attempts.register("new")
+    assert full.value.retry_after == 40
+    now = 69.99
+    with pytest.raises(service.LoginLimited) as almost:
+        attempts.register("new")
+    assert almost.value.retry_after == 1
+    now = 70
+    attempts.register("new")
+    with pytest.raises(service.LoginLimited) as full_again:
+        attempts.register("second")
+    assert full_again.value.retry_after == 10
+
+
+def test_verification_failure_is_private(client, monkeypatch, caplog):
+    password = secrets.token_urlsafe()
+    monkeypatch.setattr(sessions, "find_login_account", lambda *_: None)
+
+    def broken_verify(self, encoded, supplied):
+        raise VerificationError(f"{encoded} {supplied}")
+
+    monkeypatch.setattr(passwords.PasswordHasher, "verify", broken_verify)
+    response = client.post(PATH, json={"username": "operator", "password": password})
+    check_error(response, 500, password, "$argon2")
+    assert response.json() == {"detail": "Erreur interne"}
+    if password in caplog.text or "$argon2" in caplog.text:
+        pytest.fail("Diagnostic Argon2id divulgué", pytrace=False)
 
 
 def test_concurrent_requests_share_one_counter(client, monkeypatch):

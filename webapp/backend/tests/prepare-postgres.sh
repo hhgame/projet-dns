@@ -24,10 +24,31 @@ export DB_NAME=stats_test
 expect_failure 'DB_IMPORTER_PASSWORD must be set' env DB_IMPORTER_PASSWORD= sh /migrations/migrate.sh
 expect_failure 'DB_ADMIN_CLI_PASSWORD must be set' env DB_ADMIN_CLI_PASSWORD= sh /migrations/migrate.sh
 expect_failure 'distinct password' env DB_IMPORTER_PASSWORD="$DB_BACKEND_PASSWORD" sh /migrations/migrate.sh
+expect_failure 'single-line' env DB_BACKEND_PASSWORD="$(printf 'invalid\nline')" sh /migrations/migrate.sh
+expect_failure 'single-line' env DB_PROXY_PASSWORD="$(printf 'invalid\rline')" sh /migrations/migrate.sh
 test "$(sql -c "SELECT count(*) FROM pg_roles WHERE rolname LIKE 'dns_%'")" = 0
 
-# Installation neuve avec les deux migrations, puis nouvelle exécution.
-sh /migrations/migrate.sh >/dev/null
+# Observer les instructions réelles dans le journal du cluster en mémoire.
+log="$PGDATA/log/test.log"
+special=" test'with%and\slashes "
+DB_BACKEND_PASSWORD="$special" PGOPTIONS="$PGOPTIONS -c log_statement=all" \
+    sh /migrations/migrate.sh >/tmp/install.log 2>&1
+PGPASSWORD="$special" sql -U dns_backend -c 'SELECT 1' >/dev/null
+for role in dns_proxy dns_backend dns_importer dns_admin_cli; do
+    grep -Eq "ALTER (USER|ROLE) \"?$role\"? .*SCRAM-SHA-256" "$log" || {
+        echo "Missing logged SCRAM rotation for $role" >&2
+        exit 1
+    }
+done
+for secret in "$DB_PASSWORD" "$DB_PROXY_PASSWORD" "with%and" "$DB_IMPORTER_PASSWORD" "$DB_ADMIN_CLI_PASSWORD"; do
+    if grep -Fq "$secret" "$log" /tmp/install.log; then
+        echo "Cleartext role password logged" >&2
+        exit 1
+    fi
+done
+echo "OK: four SCRAM rotations without cleartext in server or client logs"
+
+# Nouvelle exécution.
 versions=$(sql -c 'SELECT version, applied_at FROM schema_migrations ORDER BY version')
 sh /migrations/migrate.sh >/dev/null
 test "$versions" = "$(sql -c 'SELECT version, applied_at FROM schema_migrations ORDER BY version')"

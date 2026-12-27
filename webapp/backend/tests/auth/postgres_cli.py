@@ -7,6 +7,8 @@ import select
 import subprocess
 import sys
 import termios
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 import psycopg
 import pytest
@@ -15,7 +17,7 @@ from app.auth.passwords import verify_password
 from tests.postgres_roles import connect, copy_for_writes
 
 
-def run_cli(database, username, password, confirmation):
+def run_cli(database, username, password, confirmation, barrier=None):
     master, slave = pty.openpty()
     output = bytearray()
     env = dict(
@@ -35,6 +37,8 @@ def run_cli(database, username, password, confirmation):
                         output.extend(os.read(master, 4096))
                     if termios.tcgetattr(slave)[3] & termios.ECHO:
                         pytest.fail("Écho du terminal actif", pytrace=False)
+                    if barrier and prompt == b"Confirmation":
+                        barrier.wait(timeout=10)
                     os.write(master, answer.encode() + b"\n")
                 code = process.wait(timeout=10)
                 while select.select([master], [], [], 0)[0]:
@@ -71,6 +75,22 @@ def test_real_cli_and_verification():
         if not verify_password(password, encoded) or verify_password(replacement, encoded):
             pytest.fail("Vérification interne incorrecte", pytrace=False)
         assert api.execute("SELECT count(*) FROM auth.admin_sessions").fetchone() == (0,)
+
+
+def test_concurrent_cli_same_username():
+    database = copy_for_writes("stats_test")
+    barrier = Barrier(2)
+
+    def create(name):
+        password = secrets.token_urlsafe()
+        return run_cli(database, name, password, password, barrier)
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        results = list(workers.map(create, ["operator", " OPERATOR "]))
+    assert sum(code == 0 for code, _ in results) == 1
+    assert any(code != 0 and "existe déjà" in output for code, output in results)
+    with connect("dns_backend", database) as api:
+        assert api.execute("SELECT username FROM auth.admin_users").fetchall() == [("operator",)]
 
 
 def test_confirmation_failure_leaves_no_account():

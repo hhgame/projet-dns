@@ -63,6 +63,7 @@ La désactivation d’un compte bloque ses sessions tant qu’il reste inactif. 
 ### Connexion HTTP
 
 - **Authentification** — La première transaction lit le compte actif puis rend la connexion au pool avant le calcul Argon2id. Pour un compte absent ou désactivé, le service vérifie une empreinte factice préparée au démarrage. Le refus reste identique. L’insertion de la session exige toujours le même ID, le même nom, la même empreinte et un compte actif. Le jeton est extrait de `SecretStr` uniquement pour construire la réponse de succès après validation de la transaction.
+- **Erreurs Argon2id** — Seul `VerifyMismatchError` indique un mot de passe incorrect. Une empreinte stockée inutilisable ou une panne de vérification donne une erreur générique `500` sans session. Les identifiants refusés conservent le même `401`.
 - **Limitation** — Un verrou protège le décompte des cinq tentatives sur 60 secondes glissantes, succès compris. Une horloge monotone évite les effets des corrections de l’heure système. À 1 024 identifiants actifs, tout nouvel identifiant reçoit `429` jusqu’à libération d’une place. Aucun compteur actif n’est évincé. Un sémaphore limite à deux les vérifications simultanées.
 - **Limites** — Un tiers peut consommer le quota d’un compte ou saturer les compteurs. Chaque processus Uvicorn détient ses propres limites, perdues au redémarrage. Conserver un seul processus pour ce déploiement et coordonner avec Nginx une limitation complémentaire par source avant exposition réseau.
 

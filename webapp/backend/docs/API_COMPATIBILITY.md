@@ -8,7 +8,7 @@ Consulter la version analysée depuis la racine du dépôt, sans changer de bran
 git show ebadb30:webapp/frontend/API-CONTRACT.md
 ```
 
-Le contrat compare Angular au backend publié `4497c65`. La matrice inclut aussi la déconnexion de la phase 2E locale. Sur les 30 opérations, FastAPI en expose 3, dispose de 2 lectures internes et n’a pas encore implémenté les 25 autres. Les deux sondes de santé sont hors contrat.
+Le contrat compare Angular au backend publié `4497c65`. La matrice inclut aussi la déconnexion publiée en phase 2E (`d16f2c6`). Sur les 30 opérations, FastAPI en expose 3, dispose de 2 lectures internes et n’a pas encore implémenté les 25 autres. Les deux sondes de santé sont hors contrat.
 
 ## Lecture de la matrice
 
@@ -36,6 +36,12 @@ Le contrat compare Angular au backend publié `4497c65`. La matrice inclut aussi
 | DELETE | `/api/admin/lists/{id}/domains/{domain_id}` | ADMIN | 6 | Appel codé | Absent | Absents | Non testée |
 | POST | `/api/admin/lists/{id}/import/preview` | ADMIN | 7 | Appel codé | Absent | Absents | Non testée |
 | POST | `/api/admin/lists/{id}/import` | ADMIN | 7 | Appel codé | Absent | Absents | Non testée |
+
+## Vérifications sur `ebadb30`
+
+Sous Node, `normalizeUsername`, `validPassword`, `HttpAuthApi.login`, `AuthService.startSession` et `HttpAuthApi.logout` ont été exercés avec un adaptateur HTTP vers Uvicorn et PostgreSQL 17 jetables. La connexion a fourni les cinq champs attendus et un jeton vérifié en base. La déconnexion a donné `204` sans corps, puis `401` à la réutilisation. `toPublicStats` a accepté la réponse publique réelle.
+
+La configuration `integration` et son proxy ont été examinés. Le formulaire, la navigation et le transport Angular dans un navigateur restent à tester.
 
 ## Contrôles historiques sur `5adec12`
 

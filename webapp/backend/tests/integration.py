@@ -35,7 +35,14 @@ def test_admin_is_not_exposed():
         for path in ("admin/stats", "admin/logs"):
             assert client.get(path).status_code == 404
         spec = client.get("openapi.json").json()
-        assert set(spec["paths"]["/api/auth/login"]) == {"post"}
-        assert set(spec["paths"]["/api/auth/logout"]) == {"post"}
-        assert not any(path.startswith("/api/admin") for path in spec["paths"])
+        assert {path: set(methods) for path, methods in spec["paths"].items()} == {
+            "/api/health/live": {"get"}, "/api/health/ready": {"get"},
+            "/api/public/stats": {"get"}, "/api/auth/login": {"post"},
+            "/api/auth/logout": {"post"},
+        }
+        assert not spec.get("security")
+        for path, methods in spec["paths"].items():
+            operation = next(iter(methods.values()))
+            expected = [{"HTTPBearer": []}] if path == "/api/auth/logout" else []
+            assert operation.get("security", []) == expected
         assert not {"AdminStats", "LogsPage", "DnsLog"} & spec["components"]["schemas"].keys()
