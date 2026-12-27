@@ -1,0 +1,185 @@
+<header>
+  <div>
+    <h1>Groupes</h1>
+    <p class="meta">
+      @if (demo) {
+        <span>Démonstration</span>
+      }
+      @if (!loading() && !loadError()) {
+        <span role="status"
+          >{{ visible().length }} {{ visible().length === 1 ? 'groupe' : 'groupes' }} sur
+          {{ data().groups.length }}</span
+        >
+      }
+    </p>
+  </div>
+  <div class="actions">
+    <button
+      class="icon-button"
+      type="button"
+      aria-label="Thème sombre"
+      [attr.aria-pressed]="dark()"
+      (click)="dark.set(!dark())"
+      [title]="dark() ? 'Passer au thème clair' : 'Passer au thème sombre'"
+    >
+      <app-icon [name]="dark() ? 'sun' : 'moon'" />
+    </button>
+    <button
+      class="icon-button"
+      type="button"
+      title="Actualiser les groupes"
+      aria-label="Actualiser les groupes"
+      [disabled]="loading() || saving()"
+      (click)="load()"
+    >
+      <app-icon name="refresh" />
+    </button>
+    <button
+      class="primary"
+      type="button"
+      [disabled]="loading() || saving() || !!loadError()"
+      (click)="show({ kind: 'create', item: null })"
+    >
+      <app-icon name="plus" />Nouveau groupe
+    </button>
+  </div>
+</header>
+<p class="explanation">
+  <app-icon name="info" />Le groupe par défaut s’applique aux adresses IP sans affectation
+  explicite.
+</p>
+@if (notice()) {
+  <p role="status" class="notice"><app-icon name="allowed" />{{ notice() }}</p>
+}
+@if (actionError()) {
+  <p role="alert" class="surface message">{{ actionError() }}</p>
+}
+<section class="surface" aria-label="Groupes de filtrage">
+  @if (loading()) {
+    <p class="message" role="status">Chargement des groupes…</p>
+  } @else if (loadError()) {
+    <div class="message" role="alert">
+      <span>{{ loadError() }}</span><button type="button" class="action" (click)="load()">
+        Réessayer
+      </button>
+    </div>
+  } @else {
+    <div class="filters" role="search" aria-label="Filtrer les groupes">
+      <label class="search">
+        <app-icon name="magnify" />
+        <input
+          type="search"
+          #search
+          placeholder="Groupe ou liste"
+          aria-label="Rechercher un groupe ou une liste"
+          autocomplete="off"
+          [value]="term()"
+          (input)="term.set(search.value)"
+        />
+      </label>
+      <select #type aria-label="Filtrer par mode" [value]="mode()" (change)="mode.set(type.value)">
+        <option value="">Tous les modes</option>
+        <option value="blacklist">Blacklist</option>
+        <option value="whitelist">Whitelist</option>
+      </select>
+      <button class="action" type="button" (click)="reset()">
+        <app-icon name="reset" />Réinitialiser
+      </button>
+    </div>
+    @if (visible().length) {
+      <table aria-label="Groupes et listes de filtrage">
+        <thead>
+          <tr>
+            <th scope="col">Groupe</th>
+            <th scope="col">Mode</th>
+            <th scope="col">Listes associées</th>
+            <th scope="col">Groupe par défaut</th>
+            <th scope="col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (group of visible(); track group.id) {
+            <tr>
+              <th scope="row">{{ group.name }}</th>
+              <td class="mode">{{ group.mode === 'blacklist' ? 'Blacklist' : 'Whitelist' }}</td>
+              <td class="lists">
+                <ul>
+                  @for (list of group.lists; track list.id) {
+                    <li>
+                      {{ list.name
+                      }}{{ !list.enabled ? ' (inactive)' : !list.domain_count ? ' (vide)' : '' }}
+                    </li>
+                  } @empty {
+                    <li class="empty">Aucune liste</li>
+                  }
+                </ul>
+                @if (emptyWhitelist(group)) {
+                  <p class="warning">
+                    <app-icon name="info" />Aucun domaine autorisé. Toutes les requêtes sont
+                    bloquées.
+                  </p>
+                }
+              </td>
+              <td class="default">
+                @if (group.is_default) {
+                  <span><app-icon name="allowed" />Par défaut</span>
+                } @else {
+                  <button
+                    type="button"
+                    class="action"
+                    [disabled]="emptyWhitelist(group)"
+                    [title]="
+                      emptyWhitelist(group)
+                        ? 'Associez une whitelist active et non vide.'
+                        : 'Définir par défaut'
+                    "
+                    [attr.aria-label]="'Définir par défaut le groupe ' + group.name"
+                    (click)="show({ kind: 'promote', item: group })"
+                  >
+                    Définir par défaut
+                  </button>
+                }
+              </td>
+              <td class="tools">
+                <button
+                  type="button"
+                  class="icon-button edit"
+                  title="Modifier le groupe et ses listes"
+                  [attr.aria-label]="'Modifier le groupe ' + group.name"
+                  (click)="show({ kind: 'edit', item: group })"
+                >
+                  <app-icon name="edit" />
+                </button>
+                <button
+                  type="button"
+                  class="icon-button delete"
+                  [disabled]="group.is_default"
+                  [title]="
+                    group.is_default ? 'Le groupe par défaut est protégé.' : 'Supprimer le groupe'
+                  "
+                  [attr.aria-label]="'Supprimer le groupe ' + group.name"
+                  (click)="show({ kind: 'delete', item: group })"
+                >
+                  <app-icon name="trash" />
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    } @else {
+      <p class="message" role="status">Aucun groupe ne correspond aux filtres.</p>
+    }
+  }
+</section>
+@if (dialog(); as state) {
+  <app-group-dialog
+    [state]="state"
+    [groups]="data().groups"
+    [catalog]="data().catalog"
+    [busy]="saving()"
+    (saved)="save($event)"
+    (dismissed)="show(null)"
+    (confirmed)="confirm()"
+  />
+}

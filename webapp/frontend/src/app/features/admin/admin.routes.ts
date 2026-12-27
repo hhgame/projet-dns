@@ -4,6 +4,7 @@ import { AdminLayout, adminSections } from './admin-layout';
 import { adminStatsProvider } from './dashboard/admin-stats.provider';
 import { Dashboard } from './dashboard/dashboard';
 import { adminExceptionsProvider } from './exceptions/admin-exceptions.provider';
+import { adminGroupsProvider } from './groups/admin-groups.provider';
 import { adminListsProvider } from './lists/admin-lists.provider';
 import { adminLogsProvider } from './logs/admin-logs.provider';
 
@@ -19,7 +20,7 @@ export const adminRoutes: Routes = [
   {
     path: '',
     component: AdminLayout,
-    // Partager le catalogue des listes entre les listes et leurs exceptions.
+    // Partager le catalogue entre les listes, les exceptions et les groupes.
     providers: [adminListsProvider],
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
@@ -41,6 +42,14 @@ export const adminRoutes: Routes = [
             providers: [adminExceptionsProvider],
             loadComponent: () =>
               import('./exceptions/admin-exceptions').then((m) => m.AdminExceptions),
+          };
+        }
+        if (path === 'groups') {
+          return {
+            path,
+            title,
+            providers: [adminGroupsProvider],
+            loadComponent: () => import('./groups/admin-groups').then((m) => m.AdminGroups),
           };
         }
         if (path === 'logs') {

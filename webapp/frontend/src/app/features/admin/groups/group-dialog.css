@@ -1,0 +1,51 @@
+dialog {
+  width: min(34rem, 100% - 2rem);
+}
+#lists-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--heading);
+}
+#lists-title span,
+small {
+  color: var(--muted);
+  font-weight: 450;
+}
+.choices {
+  margin-top: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  overflow: auto;
+  max-height: 13rem;
+}
+.check {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.625rem;
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+  min-height: 2.75rem;
+}
+.check + .check {
+  border-top: 1px solid var(--line);
+}
+.check:has(:checked) {
+  background: var(--section);
+}
+select:disabled {
+  background: var(--canvas);
+  opacity: 1;
+  color: var(--muted);
+}
+button:disabled {
+  cursor: default;
+}
+@media (max-width: 26rem) {
+  .check {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0;
+  }
+  small {
+    grid-column: 2;
+  }
+}

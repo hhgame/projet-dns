@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { DnsList } from '../admin-lists.model';
+import { initialGroups } from '../../groups/groups.demo';
 import {
   domainsPerPage,
   ImportGroup,
@@ -8,13 +9,6 @@ import {
   ListDomain,
   normalizeDomain,
 } from './domains.model';
-
-const groups: ImportGroup[] = [
-  { id: 1, name: 'Default', mode: 'blacklist' },
-  { id: 2, name: 'Mineurs', mode: 'whitelist' },
-  { id: 3, name: 'Invités', mode: 'blacklist' },
-  { id: 4, name: 'Kiosques', mode: 'whitelist' },
-];
 
 function isAddress(field: string): boolean {
   if (field.includes(':')) {
@@ -67,14 +61,20 @@ export function parseDomains(bytes: ArrayBuffer) {
 
 type ParsedFile = ReturnType<typeof parseDomains>;
 
-export function demoPreview(file: ParsedFile, list: DnsList): ImportPreview {
+export function demoPreview(
+  file: ParsedFile,
+  list: DnsList,
+  groups: readonly ImportGroup[] = initialGroups,
+): ImportPreview {
   return {
     sample: file.domains.slice(0, 8),
     valid_count: file.domains.length,
     duplicate_count: file.duplicates,
     error_count: file.errorCount,
     errors: file.errors,
-    groups: groups.filter((group) => group.mode === list.list_type),
+    groups: groups
+      .filter((group) => group.mode === list.list_type)
+      .map(({ id, name, mode }) => ({ id, name, mode })),
   };
 }
 
@@ -120,7 +120,12 @@ export class DemoDomains {
     return { ...list, domain_count: rows.length };
   }
 
-  replace(list: DnsList, file: ParsedFile, groupId: number): DnsList {
+  replace(
+    list: DnsList,
+    file: ParsedFile,
+    groupId: number,
+    groups: readonly ImportGroup[] = initialGroups,
+  ): DnsList {
     if (
       file.errorCount ||
       !file.domains.length ||

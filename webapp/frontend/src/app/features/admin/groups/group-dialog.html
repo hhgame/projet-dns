@@ -1,0 +1,169 @@
+@let kind = state().kind;
+@let group = state().item;
+@let editing = kind === 'create' || kind === 'edit';
+<dialog
+  #modal
+  class="surface"
+  aria-labelledby="dialog-title"
+  [attr.aria-describedby]="editing ? null : 'delete-info'"
+  (cancel)="$event.preventDefault(); cancel()"
+>
+  <header>
+    <h2 id="dialog-title">
+      @switch (kind) {
+        @case ('create') {
+          Nouveau groupe
+        }
+        @case ('edit') {
+          Modifier le groupe
+        }
+        @case ('delete') {
+          Supprimer le groupe ?
+        }
+        @case ('promote') {
+          Changer le groupe par défaut ?
+        }
+      }
+    </h2>
+    <button
+      class="icon-button"
+      type="button"
+      aria-label="Fermer"
+      [disabled]="busy()"
+      (click)="cancel()"
+    >
+      <app-icon name="close" />
+    </button>
+  </header>
+  @if (editing) {
+    <form id="group-form" (ngSubmit)="submit()" autocomplete="off">
+      <fieldset [disabled]="busy()">
+        <div>
+          <label for="group-name">Nom du groupe</label>
+          <input
+            id="group-name"
+            name="name"
+            autofocus
+            required
+            [(ngModel)]="name"
+            (ngModelChange)="nameError.set('')"
+            [attr.aria-invalid]="!!nameError()"
+            [attr.aria-describedby]="nameError() ? 'name-error' : null"
+          />
+          @if (nameError()) {
+            <p role="alert" id="name-error">{{ nameError() }}</p>
+          }
+        </div>
+        <div>
+          <label for="group-mode">Mode de filtrage</label>
+          <select
+            id="group-mode"
+            name="mode"
+            [ngModel]="mode"
+            (ngModelChange)="mode = $event; selected.clear()"
+            [disabled]="!!group?.lists?.length"
+            aria-describedby="mode-hint"
+          >
+            <option value="blacklist">Blacklist</option>
+            <option
+              value="whitelist"
+              [disabled]="!!group?.is_default && group?.mode === 'blacklist'"
+            >
+              Whitelist
+            </option>
+          </select>
+          <p id="mode-hint" class="hint">
+            @if (group?.is_default) {
+              Pour changer de mode, désignez d’abord un autre groupe par défaut.
+            } @else if (group?.lists?.length) {
+              Pour changer de mode, retirez les listes associées et enregistrez d’abord le groupe.
+            } @else if (mode === 'blacklist') {
+              Les domaines des listes actives sont bloqués.
+            } @else {
+              Seuls les domaines des listes actives sont autorisés.
+            }
+          </p>
+        </div>
+        <div role="group" aria-labelledby="lists-title">
+          <p id="lists-title">
+            Listes compatibles
+            <span>({{ selected.size }} sélectionnée{{ selected.size === 1 ? '' : 's' }})</span>
+          </p>
+          @if (candidates.length) {
+            <div class="choices">
+              @for (list of candidates; track list.id) {
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    #choice
+                    [value]="list.id"
+                    [checked]="selected.has(list.id)"
+                    (change)="toggle(list.id, choice.checked)"
+                  />
+                  <span>{{ list.name }}</span>
+                  <small>{{
+                    list.enabled
+                      ? list.domain_count + (list.domain_count === 1 ? ' domaine' : ' domaines')
+                      : 'Inactive'
+                  }}</small>
+                </label>
+              }
+            </div>
+          } @else {
+            <p class="hint">Aucune liste compatible disponible.</p>
+          }
+          @if (emptyWhitelist(draft)) {
+            <p role="alert">
+              Aucun domaine autorisé. Toutes les requêtes de ce groupe seront bloquées.
+              @if (group?.is_default) {
+                Conservez au moins une whitelist active et non vide.
+              }
+            </p>
+          }
+        </div>
+      </fieldset>
+    </form>
+  } @else if (group) {
+    <p id="delete-info">
+      @if (kind === 'delete') {
+        Le groupe <strong>{{ group.name }}</strong> et ses associations seront définitivement
+        supprimés. Les listes seront conservées.
+      } @else {
+        <strong>{{ group.name }}</strong> deviendra le groupe par défaut. Son filtrage s’appliquera
+        à toutes les adresses IP sans affectation explicite. Le groupe par défaut actuel sera
+        conservé.
+      }
+    </p>
+  }
+  <footer>
+    <button
+      type="button"
+      class="cancel"
+      [attr.autofocus]="!editing ? '' : null"
+      [disabled]="busy()"
+      (click)="cancel()"
+    >
+      Annuler
+    </button>
+    @if (editing) {
+      <button
+        type="submit"
+        form="group-form"
+        class="primary"
+        [disabled]="busy() || (!!group?.is_default && emptyWhitelist(draft))"
+      >
+        {{ busy() ? 'Enregistrement…' : kind === 'create' ? 'Créer le groupe' : 'Enregistrer' }}
+      </button>
+    } @else {
+      <button
+        type="button"
+        class="primary"
+        [class.danger]="kind === 'delete'"
+        [disabled]="busy()"
+        (click)="confirmed.emit()"
+      >
+        {{ busy() ? 'Traitement…' : kind === 'delete' ? 'Supprimer' : 'Définir par défaut' }}
+      </button>
+    }
+  </footer>
+</dialog>

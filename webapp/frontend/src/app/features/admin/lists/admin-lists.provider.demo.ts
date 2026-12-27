@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { effect, inject, Injectable, Provider } from '@angular/core';
 import { defer, map, switchMap, timer } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
+import { DemoGroups } from '../groups/groups.demo';
 import { DnsList, ListChange, ListFields } from './admin-lists.model';
 import { AdminListsService } from './admin-lists.service';
 import { DemoDomains, demoPreview, parseDomains } from './domains/domains.demo';
@@ -105,6 +106,7 @@ export class DemoAdminListsService extends AdminListsService {
   readonly demo = true;
   private readonly auth = inject(AuthService);
   private domains = new DemoDomains();
+  groups = new DemoGroups();
   private items = [...examples];
   private nextId = examples.length + 1;
 
@@ -115,6 +117,7 @@ export class DemoAdminListsService extends AdminListsService {
       if (!this.auth.username()) {
         this.items = [...examples];
         this.domains = new DemoDomains();
+        this.groups = new DemoGroups();
         this.nextId = examples.length + 1;
       }
     });
@@ -138,6 +141,8 @@ export class DemoAdminListsService extends AdminListsService {
       const index = this.indexOf(id);
       if ('name' in change) this.checkName(change.name, id);
       const item = { ...this.items[index], ...change };
+      if (item.list_type !== this.items[index].list_type) this.groups.checkType(id);
+      if (!item.enabled) this.groups.checkRemoval(this.items[index], this.items);
       this.items[index] = item;
       return item;
     });
@@ -145,7 +150,10 @@ export class DemoAdminListsService extends AdminListsService {
 
   remove(id: number) {
     return this.run(() => {
-      this.items.splice(this.indexOf(id), 1);
+      const index = this.indexOf(id);
+      this.groups.checkRemoval(this.items[index], this.items);
+      this.groups.forget(id);
+      this.items.splice(index, 1);
       this.domains.forget(id);
     });
   }
@@ -159,12 +167,19 @@ export class DemoAdminListsService extends AdminListsService {
   }
 
   removeDomain(id: number, domainId: number) {
-    return this.run(() => this.changeDomains(id, (item) => this.domains.remove(item, domainId)));
+    return this.run(() =>
+      this.changeDomains(id, (item) => {
+        if (item.domain_count === 1) this.groups.checkRemoval(item, this.items);
+        return this.domains.remove(item, domainId);
+      }),
+    );
   }
 
   previewImport(list: DnsList, file: File) {
     return this.parse(file).pipe(
-      switchMap((parsed) => this.run(() => demoPreview(parsed, this.items[this.indexOf(list.id)]))),
+      switchMap((parsed) =>
+        this.run(() => demoPreview(parsed, this.items[this.indexOf(list.id)], this.groups.groups)),
+      ),
     );
   }
 
@@ -174,7 +189,9 @@ export class DemoAdminListsService extends AdminListsService {
         this.run(() =>
           this.changeDomains(list.id, (item) => {
             if (item.list_type !== list.list_type) throw new HttpErrorResponse({ status: 409 });
-            return this.domains.replace(item, parsed, groupId);
+            const updated = this.domains.replace(item, parsed, groupId, this.groups.groups);
+            this.groups.attach(groupId, updated);
+            return updated;
           }),
         ),
       ),
