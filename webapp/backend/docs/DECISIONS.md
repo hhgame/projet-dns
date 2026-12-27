@@ -46,9 +46,11 @@ Chaque lecteur exécute une seule instruction PostgreSQL. Les différents calcul
 
 ## Authentification — Choix retenus côté backend
 
-La [migration 002](../../../database/migrations/002_admin_auth.sql) isole les comptes et sessions dans le schéma `auth`. FastAPI conserve `dns_backend`. L’importeur utilise `dns_importer` pour éviter tout accès aux comptes. La future CLI utilisera `dns_admin_cli` afin que le service web ne puisse pas créer d’administrateur. La [procédure de mise à jour](../../../database/README.md#mise-à-jour-vers-002) inclut la rotation du secret auparavant partagé.
+La [migration 002](../../../database/migrations/002_admin_auth.sql) isole les comptes et sessions dans le schéma `auth`. FastAPI conserve `dns_backend`. L’importeur utilise `dns_importer` pour éviter tout accès aux comptes. La [commande de création](../README.md#créer-un-administrateur) utilise `dns_admin_cli`. La [procédure de mise à jour](../../../database/README.md#mise-à-jour-vers-002) inclut la rotation du secret auparavant partagé.
 
-Les phases suivantes prévoient un premier compte créé en ligne de commande et plusieurs sessions indépendantes de 900 secondes fixes. Le serveur conservera uniquement l’empreinte SHA-256 du jeton aléatoire de 32 octets. La déconnexion révoquera la session courante. Aucun de ces parcours applicatifs n’est encore exposé.
+- **Création** — Une connexion Psycopg ponctuelle suffit pour une seule transaction. Le rôle peut uniquement insérer l’identifiant et l’empreinte. La contrainte d’unicité arbitre aussi les créations concurrentes. Aucune lecture préalable ni récupération d’identifiant n’est nécessaire.
+- **Mot de passe** — [argon2-cffi](https://argon2-cffi.readthedocs.io/en/stable/api.html) génère le sel de chaque empreinte Argon2id. Paramètres initiaux de 19 Mio, deux itérations et un degré de parallélisme de 1. Le coût reste à mesurer sur la VM. La saisie est conservée à l’identique, avec un minimum de 15 points de code à la création et le plafond de 128 unités UTF-16 du formulaire Angular.
+- **Sessions prévues** — Plusieurs sessions indépendantes de 900 secondes fixes. Le serveur conservera uniquement l’empreinte SHA-256 du jeton aléatoire de 32 octets. La déconnexion révoquera la session courante. Aucun de ces parcours HTTP n’est encore exposé.
 
 ## Décisions à coordonner
 

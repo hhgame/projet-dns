@@ -1,0 +1,1 @@
+"""Identifiants des administrateurs."""

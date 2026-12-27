@@ -27,6 +27,24 @@ services:
       start_period: 5s
       retries: 3
 
+  admin-cli:
+    profiles: [tools]
+    build:
+      context: ./webapp/backend
+      target: runtime
+    entrypoint: ["python", "-m", "app.cli.create_admin"]
+    environment:
+      DB_HOST: database
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-dnsfilter}
+      DB_USER: dns_admin_cli
+      DB_PASSWORD: ${DB_ADMIN_CLI_PASSWORD:?DB_ADMIN_CLI_PASSWORD requis}
+    networks: [db_internal]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
   backend-tests:
     profiles: [test]
     build:

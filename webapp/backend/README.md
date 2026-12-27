@@ -1,10 +1,10 @@
 # Vigie DNS — Backend FastAPI
 
-Le backend fournit les statistiques publiques et deux sondes HTTP sous `/api/health`. Seules les statistiques font partie des 31 opérations de la [matrice Angular](docs/API_COMPATIBILITY.md). L’authentification reste en attente.
+Le backend fournit les statistiques publiques et deux sondes HTTP sous `/api/health`. Seules les statistiques font partie des 31 opérations de la [matrice Angular](docs/API_COMPATIBILITY.md). La création d’administrateurs est disponible en ligne de commande. Les routes de connexion et de déconnexion restent à développer.
 
 ## Démarrage local avec PowerShell
 
-Après une installation en 001, suivre la [mise à jour PostgreSQL vers 002](../../database/README.md#mise-à-jour-vers-002). Compose exige aussi les variables de l’importeur et de la future CLI pour valider la configuration. Le conteneur FastAPI reçoit uniquement le mot de passe de `dns_backend`.
+Après une installation en 001, suivre la [mise à jour PostgreSQL vers 002](../../database/README.md#mise-à-jour-vers-002). Compose exige aussi les variables de l’importeur et de la CLI pour valider la configuration. Le conteneur FastAPI reçoit uniquement le mot de passe de `dns_backend`.
 
 Exécuter les commandes depuis la **racine du dépôt** dans une même session PowerShell. Prérequis : Docker Desktop en mode conteneurs Linux avec Compose, port local 8000 libre et configuration du [projet DNS](../../README.md) déjà en place. Pour obtenir une réponse positive de PostgreSQL, le service `database` doit fonctionner dans le même projet Compose et le rôle `dns_backend` doit déjà exister. Aucune installation Python sur Windows n’est nécessaire.
 
@@ -35,6 +35,20 @@ Invoke-RestMethod "$api/public/stats" | ConvertTo-Json
 En cas de `503`, PowerShell signale une erreur HTTP. Vérifier `docker compose @compose ps database backend`, le réseau commun et la disponibilité du rôle. La sonde ne contrôle ni les migrations ni les droits sur chaque table.
 
 Pour arrêter uniquement l’API, utiliser `docker compose @compose stop backend`.
+
+## Créer un administrateur
+
+Utiliser un terminal interactif à la racine du dépôt. Vérifier que le projet Compose cible la bonne base, que PostgreSQL est démarré et que la migration 002 est appliquée. Remplacer `operateur` par l’identifiant choisi.
+
+```powershell
+docker compose -f docker-compose.yml -f webapp/backend/compose.dev.yml run --rm --build --no-deps admin-cli --username operateur
+```
+
+Le service ponctuel exécute `python -m app.cli.create_admin` sur le réseau `db_internal`. Il se connecte avec `dns_admin_cli` via `DB_ADMIN_CLI_PASSWORD`. FastAPI peut rester arrêté.
+
+- L’identifiant accepte 3 à 64 lettres ASCII, chiffres, points, tirets ou underscores. La commande retire les espaces aux extrémités et convertit les lettres en minuscules. Un doublon laisse le compte existant intact.
+- Saisir deux fois le mot de passe, sans le passer en argument ni rediriger l’entrée. La saisie est masquée. Les espaces comptent. Il faut au moins 15 caractères Unicode et au plus 128 unités UTF-16, comme pour le plafond Angular. Un emoji tel que 😀 occupe deux unités.
+- Le succès confirme la création du compte. Aucune session n’est ouverte.
 
 ## Statistiques publiques
 
@@ -73,10 +87,10 @@ docker compose @compose run --rm --no-deps backend-tests tests/integration.py
 & .\webapp\backend\tests\run-postgres.ps1
 ```
 
-Le premier lancement de Pytest vérifie la configuration, les sondes, les statistiques, les erreurs, le cycle de vie et OpenAPI avec des paramètres fictifs. L’indisponibilité est reproduite sur le port 1 du conteneur de test.
+Le premier lancement de Pytest vérifie la configuration, les sondes, les statistiques, les erreurs, le cycle de vie, OpenAPI, les identifiants, Argon2id et les refus de la CLI avec des paramètres fictifs. L’indisponibilité est reproduite sur le port 1 du conteneur de test.
 
 Le second lancement appelle les trois routes du backend démarré via `web_internal`, sans accès direct à la base. Il contrôle aussi l’absence de routes administratives en HTTP et dans OpenAPI. Il nécessite PostgreSQL disponible. Reconstruire les images concernées après modification du code.
 
 Le script `tests/run-postgres.ps1` peut aussi être lancé seul, sans Compose ni fichier de secrets. Il démarre PostgreSQL 17 en mémoire, sans réseau externe ni port publié. Les connexions TCP utilisent SCRAM avec des identifiants fictifs. Il exécute le lanceur de migrations sur une base neuve et une base en 001, vérifie les échecs et les droits, puis teste l’import et les décisions du proxy avec ses modules montés en lecture seule.
 
-Les lectures administratives utilisent une copie par scénario. Seule la base des tests statistiques accorde le droit de créer des tables temporaires à `dns_backend`. Enfin, le script rejoue les quatre tests HTTP contre une API éphémère sur la même boucle locale et arrête les conteneurs de test.
+Les lectures administratives et les créations de comptes utilisent une copie par scénario. Un pseudo-terminal Linux permet de tester la commande réelle et la désactivation de l’écho. Une connexion distincte sous `dns_backend` permet de vérifier le mot de passe fictif. Seule la base des tests statistiques accorde le droit de créer des tables temporaires à `dns_backend`. Enfin, le script rejoue les quatre tests HTTP contre une API éphémère sur la même boucle locale et arrête les conteneurs de test.
