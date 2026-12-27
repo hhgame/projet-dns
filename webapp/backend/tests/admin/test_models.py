@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from pydantic import ValidationError
 
-from app.admin.schema import AdminStats, LogsPage, LogsQuery
+from app.admin.schema import AdminStats, BlockedDomain, DnsLog, LogsPage, LogsQuery, RecentQuery
 from app.stats.schema import PublicStats
 
 PARAMS = {"limit": "10", "offset": "0", "order": "desc"}
@@ -12,6 +12,16 @@ ENTRY = dict(
     id=1, timestamp=NOW, client_ip="2001:db8::17", domain="test.example",
     qtype="AAAA", group_name="École", action="BLOCKED", reason="", matched_list_name=None,
 )
+
+
+@pytest.mark.parametrize("domain", ["", "   "])
+def test_domain_validation_stays_strict(domain):
+    with pytest.raises(ValidationError):
+        BlockedDomain(domain=domain, hits=1)
+    with pytest.raises(ValidationError):
+        DnsLog.model_validate({**ENTRY, "domain": domain})
+    with pytest.raises(ValidationError):
+        RecentQuery(timestamp=NOW, client_ip="192.0.2.1", domain=domain, qtype="NS", action="ALLOWED")
 
 
 def test_angular_query():

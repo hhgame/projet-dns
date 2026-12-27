@@ -8,7 +8,9 @@ from .schema import AdminStats
 # PostgreSQL sont les mêmes pour les compteurs, les classements et la série.
 DASHBOARD_SQL = f"""
     WITH traffic AS NOT MATERIALIZED (
-        SELECT id, timestamp, client_ip, domain, qtype, action
+        SELECT id, timestamp, client_ip,
+               CASE WHEN domain = '' THEN '.' ELSE domain END AS domain,
+               qtype, action
         FROM query_logs
         WHERE {TRAFFIC_WINDOW}
     ), hourly AS (

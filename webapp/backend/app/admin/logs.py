@@ -5,7 +5,7 @@ from .schema import LogsPage, LogsQuery
 
 # strpos recherche un fragment littéral, y compris les caractères % et _.
 FILTERS = {
-    "ip": sql.SQL("strpos(lower(host(client_ip)), lower(%(ip)s)) > 0"),
+    "ip": sql.SQL("strpos(lower(client_ip), lower(%(ip)s)) > 0"),
     "domain": sql.SQL("strpos(lower(domain), lower(%(domain)s)) > 0"),
     "group_name": sql.SQL("strpos(lower(group_name), lower(%(group_name)s)) > 0"),
     "action": sql.SQL("action = %(action)s"),
@@ -17,10 +17,13 @@ DIRECTIONS = {"asc": sql.SQL("ASC"), "desc": sql.SQL("DESC")}
 # Le total reste disponible même quand OFFSET dépasse la dernière ligne.
 # NOT MATERIALIZED permet un plan distinct pour le comptage et la page triée.
 LOGS_SQL = sql.SQL("""
-    WITH filtered AS NOT MATERIALIZED (
-        SELECT id, timestamp, host(client_ip) AS client_ip, domain, qtype,
-               group_name, action, reason, matched_list_name
+    WITH normalized AS NOT MATERIALIZED (
+        SELECT id, timestamp, host(client_ip) AS client_ip,
+               CASE WHEN domain = '' THEN '.' ELSE domain END AS domain,
+               qtype, group_name, action, reason, matched_list_name
         FROM query_logs
+    ), filtered AS NOT MATERIALIZED (
+        SELECT * FROM normalized
         WHERE {conditions}
     )
     SELECT (SELECT count(*) FROM filtered) AS total,

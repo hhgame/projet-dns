@@ -52,6 +52,27 @@ def page(db, **filters):
     }))
 
 
+def test_root_domain_is_normalized_before_grouping_and_filtering(db, now):
+    stored = ["", ".", "www.example", "localhost"]
+    insert(db, [
+        (now - HOUR, "192.0.2.1", domain, "BLOCKED", "Default")
+        for domain in stored
+    ])
+    stats = read_dashboard(db)
+    assert (stats.total, stats.blocked, stats.allowed) == (4, 4, 0)
+    assert [(d.domain, d.hits) for d in stats.top_blocked] == [
+        (".", 2), ("localhost", 1), ("www.example", 1)
+    ]
+    assert [q.domain for q in stats.recent_queries] == ["localhost", "www.example", ".", "."]
+    assert [r.domain for r in page(db, order="asc").items] == [".", ".", "www.example", "localhost"]
+    # Le filtre Angular reste une recherche littérale par fragment.
+    result = page(db, domain=".", order="asc")
+    assert result.total == 3
+    assert [r.domain for r in result.items] == [".", ".", "www.example"]
+    assert page(db, domain="EXAMPLE").total == 1
+    assert [r[0] for r in db.execute("SELECT domain FROM query_logs ORDER BY id")] == stored
+
+
 def test_empty(db):
     stats = read_dashboard(db)
     assert (stats.total, stats.allowed, stats.blocked) == (0, 0, 0)
