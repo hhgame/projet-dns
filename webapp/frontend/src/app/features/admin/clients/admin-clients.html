@@ -1,0 +1,164 @@
+<header>
+  <div>
+    <h1>Clients</h1>
+    <p class="meta">
+      @if (demo) {
+        <span>Démonstration</span>
+      }
+      @if (!loading() && !loadError()) {
+        <span role="status"
+          >{{ visible().length }} {{ visible().length === 1 ? 'client' : 'clients' }} sur
+          {{ items().length }}</span
+        >
+      }
+    </p>
+  </div>
+  <div class="actions">
+    <button
+      class="icon-button"
+      type="button"
+      aria-label="Thème sombre"
+      [attr.aria-pressed]="dark()"
+      (click)="dark.set(!dark())"
+      [title]="dark() ? 'Passer au thème clair' : 'Passer au thème sombre'"
+    >
+      <app-icon [name]="dark() ? 'sun' : 'moon'" />
+    </button>
+    <button
+      class="icon-button"
+      type="button"
+      title="Actualiser les clients"
+      aria-label="Actualiser les clients"
+      [disabled]="loading() || saving()"
+      (click)="load()"
+    >
+      <app-icon name="refresh" />
+    </button>
+    <button
+      class="primary"
+      type="button"
+      [disabled]="loading() || saving() || !!loadError()"
+      (click)="show({ kind: 'create', item: null })"
+    >
+      <app-icon name="plus" />Nouveau client
+    </button>
+  </div>
+</header>
+@if (defaultGroup(); as fallback) {
+  <p class="explanation">
+    <app-icon name="info" /><span
+      >Les adresses IP sans fiche client utilisent le groupe par défaut
+      <strong>{{ fallback.name }}</strong>.</span
+    >
+  </p>
+}
+@if (notice()) {
+  <p role="status" class="notice"><app-icon name="allowed" />{{ notice() }}</p>
+}
+<section class="surface" aria-label="Clients enregistrés">
+  @if (loading()) {
+    <p class="message" role="status">Chargement des clients…</p>
+  } @else if (loadError()) {
+    <div class="message" role="alert">
+      <span>{{ loadError() }}</span><button type="button" class="action" (click)="load()">
+        Réessayer
+      </button>
+    </div>
+  } @else if (!items().length) {
+    <p class="message" role="status">Aucun client enregistré.</p>
+  } @else {
+    <div class="filters" role="search" aria-label="Filtrer les clients">
+      <label class="search">
+        <app-icon name="magnify" />
+        <input
+          type="search"
+          #search
+          placeholder="Nom, adresse IP ou groupe"
+          aria-label="Rechercher un nom, une adresse IP ou un groupe"
+          autocomplete="off"
+          [value]="term()"
+          (input)="term.set(search.value)"
+        />
+      </label>
+
+      <select #filter aria-label="Filtrer par groupe" (change)="groupFilter.set(filter.value)">
+        <option value="" [selected]="!groupFilter()">Tous les groupes</option>
+        @for (group of groups(); track group.id) {
+          <option [value]="group.id" [selected]="groupFilter() === group.id.toString()">
+            {{ group.name }}
+          </option>
+        }
+      </select>
+      <button class="action" type="button" (click)="reset()">
+        <app-icon name="reset" />Réinitialiser
+      </button>
+    </div>
+    @if (visible().length) {
+      <table aria-label="Clients enregistrés et groupes associés">
+        <thead>
+          <tr>
+            <th scope="col">Nom</th>
+            <th scope="col">Adresse IP</th>
+            <th scope="col">Groupe</th>
+            <th scope="col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of visible(); track item.id) {
+            @let group = byId().get(item.group_id);
+            <tr>
+              <th scope="row">
+                @if (item.name) {
+                  {{ item.name }}
+                } @else {
+                  <span class="muted">Sans nom</span>
+                }
+              </th>
+              <td class="address">
+                <code>{{ item.ip_address }}</code>
+              </td>
+              <td class="group">
+                <span><app-icon name="groups" />{{ group?.name ?? 'Groupe indisponible' }}</span>
+              </td>
+              <td class="tools">
+                <button
+                  type="button"
+                  class="icon-button edit"
+                  title="Modifier le client"
+                  [attr.aria-label]="'Modifier le client ' + item.ip_address"
+                  (click)="show({ kind: 'edit', item })"
+                >
+                  <app-icon name="edit" />
+                </button>
+                <button
+                  type="button"
+                  class="icon-button delete"
+                  title="Supprimer le client"
+                  [attr.aria-label]="'Supprimer le client ' + item.ip_address"
+                  (click)="show({ kind: 'delete', item })"
+                >
+                  <app-icon name="trash" />
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    } @else {
+      <p class="message" role="status">Aucun client ne correspond aux filtres.</p>
+    }
+  }
+</section>
+@if (dialog(); as state) {
+  <app-client-dialog
+    [state]="state"
+    [groups]="groups()"
+    [clients]="items()"
+    [busy]="saving()"
+    [error]="actionError()"
+    (input)="actionError.set('')"
+    (saved)="save($event)"
+    (dismissed)="show(null)"
+    (confirmed)="remove()"
+  />
+}

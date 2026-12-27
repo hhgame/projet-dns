@@ -11,6 +11,14 @@ export class DemoAdminGroupsService extends AdminGroupsService {
   readonly demo = true;
   private readonly lists = inject(AdminListsService) as DemoAdminListsService;
 
+  getGroups() {
+    return this.lists.getLists().pipe(map(() => this.lists.groups.groups));
+  }
+
+  get clients() {
+    return this.lists.groups.clients;
+  }
+
   load() {
     return this.lists
       .getLists()

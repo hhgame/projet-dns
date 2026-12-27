@@ -2,11 +2,11 @@
 
 **Point d’avancement du 27 décembre 2026** · Contrat provisoire pour le développement de FastAPI.
 
-**Périmètre du premier raccordement** — Angular sait émettre **26 opérations HTTP**. Les sections 2 à 5 décrivent les requêtes codées et les réponses que l’interface sait lire. La branche frontend ne contient pas le serveur. La disponibilité des appels dépend du déploiement de FastAPI. Les statuts HTTP et les règles de calcul à convenir sont des propositions pour le serveur. Les exemples sont fictifs et indépendants, sauf mention contraire.
+**Périmètre du premier raccordement** — Angular sait émettre **30 opérations HTTP**. Les sections 2 à 5 décrivent les requêtes codées et les réponses que l’interface sait lire. La branche frontend ne contient pas le serveur. La disponibilité des appels dépend du déploiement de FastAPI. Les statuts HTTP et les règles de calcul à convenir sont des propositions pour le serveur. Les exemples sont fictifs et indépendants, sauf mention contraire.
 
-**Travail ultérieur** — La section 6 propose des routes pour la gestion des clients IP et distingue la piste de renouvellement de session. Aucun service Angular ne les appelle.
+**Travail ultérieur** — La section 6 présente une option de renouvellement de session. Angular ne l’appelle pas.
 
-[Avancement](#1-état-davancement) · [Inventaire et conventions](#2-contrat-des-opérations-appelées-par-angular) · [Session et lectures](#3-session-statistiques-activité-et-journaux) · [Listes, imports, exceptions et groupes](#4-listes-domaines-imports-exceptions-et-groupes) · [Erreurs](#5-erreurs-et-comportement-attendu) · [Propositions](#6-opérations-futures-à-valider) · [Intégration](#7-intégration-et-sécurité) · [Recette](#8-décisions-et-recette-commune)
+[Avancement](#1-état-davancement) · [Inventaire et conventions](#2-contrat-des-opérations-appelées-par-angular) · [Session et lectures](#3-session-statistiques-activité-et-journaux) · [Configuration du filtrage](#4-configuration-du-filtrage) · [Clients IP](#clients-ip) · [Erreurs](#5-erreurs-et-comportement-attendu) · [Propositions](#6-opérations-futures-à-valider) · [Intégration](#7-intégration-et-sécurité) · [Recette](#8-décisions-et-recette-commune)
 
 ## 1. État d’avancement
 
@@ -25,7 +25,7 @@ Le portail est une application Angular 21.2 standalone rendue dans le navigateur
 | `/admin/lists`       | Recherche et filtres, création, modification, activation, suppression, consultation des domaines, ajout, retrait et import confirmé | Listes, domaines paginés, aperçu et remplacement transactionnel |
 | `/admin/exceptions`  | Tableau, recherche, filtres, ajout, modification et suppression confirmée                                                           | Exceptions globales ou ciblées et catalogue des blacklists      |
 | `/admin/groups`      | Recherche, filtrage, création, modification, suppression, choix du groupe par défaut et associations multiples                      | Groupes, catalogue des listes et associations                   |
-| `/admin/clients`     | Navigation et écran « Page en préparation » uniquement                                                                              | Écran, service Angular et API à développer                      |
+| `/admin/clients`     | Recherche, filtre par groupe, création, modification, affectation, suppression confirmée et contrôle des adresses IP                | Clients enregistrés et groupes existants                        |
 
 Les [routes publiques](src/app/app.routes.ts), le [menu administrateur](src/app/features/admin/admin-layout.ts) et les [routes administrateur](src/app/features/admin/admin.routes.ts) décrivent la navigation. Le détail des domaines reste dans `/admin/lists`. Les associations créées par import sont aussi visibles dans `/admin/groups`.
 
@@ -33,17 +33,17 @@ Les [routes publiques](src/app/app.routes.ts), le [menu administrateur](src/app/
 
 Commandes à exécuter dans `webapp/frontend`.
 
-| Configuration | Commande                                | Connexion et déconnexion | `/stats` et `/me` | `/admin/dashboard` | `/admin/logs`, `/admin/lists`, `/admin/exceptions` et `/admin/groups` |
-| ------------- | --------------------------------------- | ------------------------ | ----------------- | ------------------ | --------------------------------------------------------------------- |
-| `development` | `npm.cmd start`                         | Simulées                 | HTTP              | Simulé             | Indisponible avec la session simulée                                  |
-| `demo`        | `npm.cmd start -- --configuration demo` | Simulées                 | Simulées          | Simulé             | Simulés                                                               |
-| `production`  | `npm.cmd run build`                     | HTTP                     | HTTP              | HTTP               | HTTP                                                                  |
+| Configuration | Commande                                | Connexion et déconnexion | `/stats` et `/me` | `/admin/dashboard` | `/admin/logs`, `/admin/lists`, `/admin/exceptions`, `/admin/groups` et `/admin/clients` |
+| ------------- | --------------------------------------- | ------------------------ | ----------------- | ------------------ | --------------------------------------------------------------------------------------- |
+| `development` | `npm.cmd start`                         | Simulées                 | HTTP              | Simulé             | Indisponible avec la session simulée                                                    |
+| `demo`        | `npm.cmd start -- --configuration demo` | Simulées                 | Simulées          | Simulé             | Simulés                                                                                 |
+| `production`  | `npm.cmd run build`                     | HTTP                     | HTTP              | HTTP               | HTTP                                                                                    |
 
 En développement, une connexion réussie ne valide donc pas FastAPI. Pour déployer, utiliser exclusivement la sortie `dist/frontend/browser` d’une compilation de production. Une erreur HTTP ne déclenche aucun repli sur des données de démonstration.
 
-Les remplacements de fichiers isolent les données fictives dans [le fournisseur d’authentification](src/app/core/auth/auth.provider.development.ts), [le fournisseur du tableau de bord](src/app/features/admin/dashboard/admin-stats.provider.demo.ts), [le fournisseur des journaux](src/app/features/admin/logs/admin-logs.provider.demo.ts), [le fournisseur des listes](src/app/features/admin/lists/admin-lists.provider.demo.ts), [le fournisseur des exceptions](src/app/features/admin/exceptions/admin-exceptions.provider.demo.ts), [le fournisseur des groupes](src/app/features/admin/groups/admin-groups.provider.demo.ts), [le service des statistiques publiques](src/app/features/public/stats/public-stats.service.demo.ts) et [le service d’activité](src/app/features/public/my-activity/my-activity.service.demo.ts). Les composants et leurs modèles HTML affichent les valeurs reçues et l’indication du mode actif.
+Les remplacements de fichiers isolent les données fictives dans [le fournisseur d’authentification](src/app/core/auth/auth.provider.development.ts), [le fournisseur du tableau de bord](src/app/features/admin/dashboard/admin-stats.provider.demo.ts), [le fournisseur des journaux](src/app/features/admin/logs/admin-logs.provider.demo.ts), [le fournisseur des listes](src/app/features/admin/lists/admin-lists.provider.demo.ts), [le fournisseur des exceptions](src/app/features/admin/exceptions/admin-exceptions.provider.demo.ts), [le fournisseur des groupes](src/app/features/admin/groups/admin-groups.provider.demo.ts), [le fournisseur des clients](src/app/features/admin/clients/admin-clients.provider.demo.ts), [le service des statistiques publiques](src/app/features/public/stats/public-stats.service.demo.ts) et [le service d’activité](src/app/features/public/my-activity/my-activity.service.demo.ts). Les composants et leurs modèles HTML affichent les valeurs reçues et l’indication du mode actif.
 
-Le mode se choisit à la compilation dans [angular.json](angular.json). `development` est le mode par défaut de `ng serve`. Sa session locale permet de naviguer, mais `adminToken()` ne fournit aucun jeton aux services HTTP. Les journaux, les listes, les exceptions et les groupes s’arrêtent avant l’envoi. En `demo`, les modifications des listes, des exceptions et des groupes restent en mémoire et disparaissent à la déconnexion ou au rechargement. Les écrans Listes, Exceptions et Groupes partagent le même catalogue. Supprimer une blacklist retire ses exceptions spécifiques au prochain chargement.
+Le mode se choisit à la compilation dans [angular.json](angular.json). `development` est le mode par défaut de `ng serve`. Sa session locale permet de naviguer, mais `adminToken()` ne fournit aucun jeton aux services HTTP. Les journaux, les listes, les exceptions, les groupes et les clients s’arrêtent avant l’envoi. En `demo`, les modifications des listes, des exceptions, des groupes et des clients restent en mémoire et disparaissent à la déconnexion ou au rechargement. Les écrans Listes, Exceptions, Groupes et Clients partagent le même catalogue. Supprimer une blacklist retire ses exceptions spécifiques au prochain chargement.
 
 ## 2. Contrat des opérations appelées par Angular
 
@@ -75,6 +75,10 @@ Le mode se choisit à la compilation dans [angular.json](angular.json). `develop
 | [`GET /api/admin/groups/{group_id}/lists`](#get-apiadmingroupsgroup_idlists)                        | Listes associées             | Jeton Bearer et identifiant du groupe               | `200` avec un tableau de listes                               |
 | [`PUT /api/admin/groups/{group_id}/lists/{list_id}`](#put-apiadmingroupsgroup_idlistslist_id)       | Association d’une liste      | Jeton Bearer et deux identifiants                   | `204` sans corps                                              |
 | [`DELETE /api/admin/groups/{group_id}/lists/{list_id}`](#delete-apiadmingroupsgroup_idlistslist_id) | Retrait d’une association    | Jeton Bearer et deux identifiants                   | `204` sans corps                                              |
+| [`GET /api/admin/clients`](#get-apiadminclients)                                                    | Clients enregistrés          | Jeton Bearer                                        | `200` avec un tableau de clients                              |
+| [`POST /api/admin/clients`](#post-apiadminclients)                                                  | Création de client           | Jeton Bearer et JSON                                | `201` avec le client créé                                     |
+| [`PATCH /api/admin/clients/{id}`](#patch-apiadminclientsid)                                         | Modification ou affectation  | Jeton Bearer, identifiant et JSON partiel           | `200` avec le client modifié                                  |
+| [`DELETE /api/admin/clients/{id}`](#delete-apiadminclientsid)                                       | Suppression de client        | Jeton Bearer et identifiant                         | `204` sans corps                                              |
 
 Seuls les journaux et la consultation des domaines utilisent des paramètres de requête. Les statistiques publiques et l’activité personnelle sont accessibles sans session administrateur. Angular transmet le jeton pour les routes `/api/admin/` et la déconnexion.
 
@@ -82,7 +86,7 @@ Seuls les journaux et la consultation des domaines utilisent des paramètres de 
 
 - Les chemins sont relatifs à la même origine, sans barre finale. Chaque identifiant entre accolades est un paramètre de chemin **obligatoire**. Sauf indication contraire, aucun paramètre de requête ni aucun corps n’est envoyé. Pour les requêtes sans corps, ne pas sérialiser `null` ni `{}`.
 - Les corps JSON utilisent `application/json` en UTF-8. Les deux appels d’import utilisent `multipart/form-data` en entrée et du JSON en sortie. Une réponse `204` ne contient aucun corps.
-- **Accès administrateur** — Toutes les opérations sous `/api/admin/` exigent `Authorization: Bearer <access_token>` et le rôle exact `ADMIN`. Cette règle vaut aussi pour les propositions de la section 6. Les contrôles sont à effectuer par FastAPI avant toute lecture ou écriture.
+- **Accès administrateur** — Toutes les opérations sous `/api/admin/` exigent `Authorization: Bearer <access_token>` et le rôle exact `ADMIN`. Les contrôles sont à effectuer par FastAPI avant toute lecture ou écriture.
 - Les champs des objets sont obligatoires sauf mention « facultatif » ou règle particulière de mise à jour. Un champ nullable doit être présent même si sa valeur est `null`. Les énumérations sont des chaînes sensibles à la casse. Ne pas envelopper les objets ou tableaux de réponse dans un champ supplémentaire.
 - Les paramètres d’URL sont transmis sous forme de texte. Dans le JSON, envoyer de vrais nombres et booléens. Les dates s’échangent sous forme de chaînes ISO 8601 avec fuseau, de préférence en UTC (`2026-12-26T10:14:22Z`). L’affichage est local.
 - Les **erreurs communes** sont `401` pour une session requise absente, invalide ou expirée, `403` pour un rôle insuffisant, `422` pour des paramètres ou un corps invalides et `5xx` pour une erreur du serveur. Les cas propres à chaque opération figurent dans sa fiche. Voir la section 5 pour le format et les réactions du portail.
@@ -362,7 +366,9 @@ Authorization: Bearer <access_token>
 
 **Erreurs** — `401`, `403`, `422` pour une pagination, un tri, une décision ou un intervalle invalide, `5xx` en cas d’échec de lecture. L’interface retire les lignes et désactive l’export.
 
-## 4. Listes, domaines, imports, exceptions et groupes
+## 4. Configuration du filtrage
+
+[Listes](#get-apiadminlists) · [Exceptions](#exceptions-de-blacklist) · [Groupes](#groupes-de-filtrage) · [Associations](#associations-entre-groupes-et-listes) · [Clients IP](#clients-ip)
 
 ### Listes de filtrage
 
@@ -773,7 +779,7 @@ La clé primaire de `group_lists` est le couple `(group_id, list_id)`. Les deux 
 
 Le proxy applique uniquement les listes **associées, actives et du type correspondant**. En mode whitelist, sans correspondance autorisée, la requête est bloquée. Angular avertit lorsqu’aucune whitelist associée ne cumule `enabled: true` et `domain_count > 0`. Cette configuration est possible pour un groupe en préparation. Le portail interdit sa promotion et empêche le retrait de la dernière whitelist utilisable du groupe par défaut.
 
-**Groupe en service** — Selon la proposition de `webapp/backend/docs/DECISIONS.md`, refuser avec `409` toute perte de la dernière whitelist utilisable d’un groupe en service, y compris via modification de liste ou retrait de domaine. Le portail ignore les références clients. FastAPI doit contrôler la règle dans la transaction. Confirmer que « en service » signifie groupe par défaut ou référencé par un client. En démonstration, « Mineurs » simule un groupe référencé.
+**Groupe en service** — Selon la proposition de `webapp/backend/docs/DECISIONS.md`, refuser avec `409` toute perte de la dernière whitelist utilisable d’un groupe en service, y compris via modification de liste ou retrait de domaine. La page Groupes ne charge pas les fiches clients. FastAPI doit contrôler la règle dans la transaction. Confirmer que « en service » signifie groupe par défaut ou référencé par un client. En démonstration, les fiches clients déterminent quels groupes sont référencés. Un groupe redevient supprimable après réaffectation ou suppression de son dernier client, sauf s’il est le groupe par défaut.
 
 **Enregistrement multiple** — Après le `POST` ou le `PATCH` éventuel, Angular compare les sélections et envoie uniquement les changements, un appel par lien, ajouts avant retraits. Chaque appel est indépendant. Au premier échec, arrêter la séquence, signaler un éventuel résultat partiel et relire le serveur sans rejouer les écritures. Relire aussi les groupes, le catalogue et les associations après succès. La promotion du groupe par défaut reste une transaction unique.
 
@@ -802,6 +808,62 @@ Associer une liste compatible sans modifier son état ni ses autres associations
 #### DELETE /api/admin/groups/{group_id}/lists/{list_id}
 
 Retirer ce seul lien. Exemple sans corps, `DELETE /api/admin/groups/3/lists/22`. Réponse proposée `204` sans JSON, y compris si les deux ressources existent déjà sans association. Prévoir `404` si le groupe ou la liste manque, `409` si le retrait priverait un groupe en service de sa dernière whitelist utilisable et `422` pour un identifiant invalide. Conserver les deux ressources et tous leurs domaines.
+
+### Clients IP
+
+**Statut** — Les quatre opérations du [service Angular](src/app/features/admin/clients/admin-clients.service.ts) figurent en phase 9 dans `webapp/backend/docs/API_COMPATIBILITY.md` sur `origin/feature/backend` (`4497c65`). Les routes y sont proposées et restent à implémenter dans FastAPI. Les formats du contrat référencé par la matrice constituent la cible des tests HTTP du frontend.
+
+**Accès** — Chaque appel exige le rôle `ADMIN` et un jeton Bearer valide. Appliquer les erreurs communes de la section 5, dont `401`, `403` et `5xx`. Aucun paramètre de requête. Le paramètre de chemin `id` est obligatoire pour modifier ou supprimer une fiche. Les `GET` et `DELETE` sont sans corps. Les `POST` et `PATCH` envoient un objet JSON. Refuser les champs inconnus ou en lecture seule avec `422`.
+
+**[Modèle Angular](src/app/features/admin/clients/admin-clients.model.ts)** — Les quatre champs de réponse sont `id` (identifiant en lecture seule), `ip_address` (IP hôte unique), `name` (chaîne, éventuellement vide) et `group_id` (identifiant obligatoire d’un groupe existant). La comparaison du proxy est une égalité avec une adresse `INET`. Fournir une seule IPv4 ou IPv6 par fiche, sans préfixe de réseau. Le champ `ip_address` de configuration est distinct du filtre administrateur `ip` et de la valeur observée `query_logs.client_ip`.
+
+**Adresses et doublons** — Angular retire les espaces externes et vérifie les quatre octets décimaux IPv4, sans zéros initiaux. Pour IPv6, il valide la syntaxe et compare les formes canoniques en minuscules, avec compression des zéros. Les variantes d’une même adresse, par exemple `2001:0DB8:0:0:0:0:0:17` et `2001:db8::17`, sont des doublons. Les masques, zones et notations avec port sont interdits. Une IPv4 et une IPv6 mappée IPv4 restent distinctes. FastAPI doit refaire les contrôles et traduire les conflits d’unicité sur `clients.ip_address` en `409`, y compris lors de deux écritures concurrentes.
+
+**Affectation** — Le [DNS Proxy](../../dns-proxy/db.py) recherche une correspondance exacte de l’IP source avec `clients.ip_address`. Seule une adresse sans fiche utilise le groupe dont `is_default` vaut `true`. Le formulaire de création présélectionne ce groupe et enregistre son identifiant explicite. Modifier le groupe par défaut ne réaffecte donc aucune fiche. La [clé étrangère PostgreSQL](../../database/migrations/001_initial_schema.sql) interdit de supprimer un groupe référencé (`ON DELETE RESTRICT`). Une IP modifiée libère l’ancienne adresse, qui relève alors du défaut tant qu’elle reste sans fiche.
+
+#### GET /api/admin/clients
+
+Lister les fiches enregistrées avec leur groupe. Exemple sans corps, `GET /api/admin/clients`. Réponse `200` avec un tableau de clients. Renvoyer le tableau complet par identifiant croissant ou `[]`. Angular charge en parallèle `GET /api/admin/groups` et associe chaque fiche à son groupe par `group_id`. La recherche par nom, adresse ou groupe et le filtre par groupe sont locaux. Si un groupe est introuvable, si le groupe par défaut manque ou si des doublons sont détectés, la page signale une erreur et propose une relecture. Seules les erreurs HTTP communes sont prévues.
+
+```json
+[{ "id": 41, "ip_address": "192.0.2.17", "name": "Salle 12", "group_id": 1 }]
+```
+
+#### POST /api/admin/clients
+
+Associer une IP à un seul groupe. Exiger `ip_address` et `group_id`. Le champ `name` est facultatif pour le serveur et vaut `""` par défaut. Angular envoie toujours les trois champs, y compris le nom vide. Le serveur génère `id` et gère les horodatages. Exemple pour `POST /api/admin/clients`.
+
+```json
+{ "ip_address": "2001:db8::17", "name": "Laboratoire", "group_id": 1 }
+```
+
+**Réponse · 201** — Client enregistré.
+
+```json
+{ "id": 42, "ip_address": "2001:db8::17", "name": "Laboratoire", "group_id": 1 }
+```
+
+**Erreurs** — `404` si le groupe est absent, `409` si l’IP est déjà enregistrée, y compris sous une représentation IPv6 équivalente, `422` pour une adresse, un nom ou un groupe invalide.
+
+#### PATCH /api/admin/clients/{id}
+
+Modifier `ip_address`, `name` ou `group_id`. Angular envoie uniquement les champs modifiés. Exiger au moins un champ et conserver toute valeur omise. Envoyer `name` égal à `""` pour effacer le nom. Exemple de réaffectation avec `PATCH /api/admin/clients/42`. Un `group_id` à `null` est interdit.
+
+```json
+{ "group_id": 2 }
+```
+
+**Réponse · 200** — Client réaffecté. Les anciens journaux gardent leur IP et leur groupe historiques.
+
+```json
+{ "id": 42, "ip_address": "2001:db8::17", "name": "Laboratoire", "group_id": 2 }
+```
+
+**Erreurs** — `404` pour un client ou groupe absent, `409` pour une IP déjà utilisée et `422` pour un corps invalide.
+
+#### DELETE /api/admin/clients/{id}
+
+Retirer la fiche. Exemple sans corps, `DELETE /api/admin/clients/42`. Réponse `204` sans JSON. Prévoir `404` si le client est absent et `422` pour un identifiant invalide. Le proxy utilisera le groupe par défaut pour les requêtes suivantes de cette IP tant qu’elle reste sans affectation. Les journaux antérieurs ne sont pas supprimés.
 
 ## 5. Erreurs et comportement attendu
 
@@ -837,72 +899,17 @@ L’interface exploite le statut HTTP. Elle n’affiche pas le détail brut du s
 | Autre échec d’une écriture d’exception                                      | Aucun succès présumé. Actualiser avant une nouvelle tentative.                                                                                                   |
 | Échec de lecture des groupes ou des associations                            | Bloquer les écritures et proposer une actualisation.                                                                                                             |
 | `404`, `409`, `422` ou autre échec sur un groupe ou une association         | Signaler la disparition, le conflit ou le refus de validation. Relire les données après un échec potentiellement partiel.                                        |
+| Lecture des clients ou des groupes impossible                               | Ne pas afficher d’affectation supposée. Bloquer les écritures jusqu’à une nouvelle lecture valide.                                                               |
+| `404` pendant une écriture client                                           | Fermer la fenêtre et inviter à actualiser les clients et les groupes.                                                                                            |
+| `409` ou `422` sur une création ou modification client                      | Signaler une adresse déjà attribuée ou un champ refusé. Conserver la saisie pour correction.                                                                     |
+| Autre échec d’une écriture client                                           | Aucun succès présumé. Inviter à actualiser les données avant toute nouvelle tentative.                                                                           |
 | Échec de déconnexion                                                        | Session locale effacée. Le client ne confirme pas la révocation distante.                                                                                        |
 
 ## 6. Opérations futures à valider
 
-**Statut de toute cette section** — Aucun appel Angular ni endpoint FastAPI implémenté. Les quatre opérations administratives ci-dessous concernent les clients IP. La piste de renouvellement de session est indépendante. Les noms de colonnes et contraintes proviennent de [la migration SQL](../../database/migrations/001_initial_schema.sql). Les choix d’URL, de verbes et de politique de modification restent à approuver.
-
-[Clients IP](#clients-ip) · [Renouvellement facultatif](#post-apiauthrefresh)
-
-### Conventions des futures routes administratives
-
-- **Accès** — Chaque route `/api/admin/` ci-dessous exige le jeton Bearer et le rôle `ADMIN`. Pour chacune, prévoir `401`, `403` et `5xx` selon les règles communes. Appliquer le format d’erreur de la section 5.
-- Tous les paramètres de chemin sont des identifiants obligatoires. Aucun paramètre de requête prévu pour cette première proposition. Les lectures de collections renvoient un tableau JSON trié par `id` croissant ou `[]`. La pagination de ces collections reste à décider en fonction des volumes.
-- Les `GET` et `DELETE` sont sans corps. Les `POST` et `PATCH` administratifs attendent un objet JSON. Les champs modifiables d’un `PATCH` sont facultatifs individuellement, avec au moins un champ présent. Conserver les valeurs omises. Refuser les champs inconnus ou en lecture seule avec `422`.
-- Les réponses de création et de modification renvoient l’objet complet. Les identifiants sont générés par PostgreSQL. Pour les tables dotées d’horodatages, gérer `created_at` et `updated_at` côté serveur. Les exemples n’exposent pas ces colonnes. Les actions sans réponse JSON renvoient `204`.
-
-### Clients IP
-
-**Modèle proposé** — Les quatre champs de réponse sont `id` (identifiant en lecture seule), `ip_address` (IP hôte unique), `name` (chaîne, éventuellement vide) et `group_id` (identifiant obligatoire d’un groupe existant). La comparaison du proxy est une égalité avec une adresse `INET`. Proposer une seule IPv4 ou IPv6 par fiche, sans préfixe de réseau. Le champ `ip_address` de configuration est distinct du filtre administrateur `ip` et de la valeur observée `query_logs.client_ip`.
-
-#### GET /api/admin/clients
-
-Lister les fiches enregistrées avec leur groupe. Exemple sans corps, `GET /api/admin/clients`. Réponse `200` avec un tableau de clients. Les groupes disponibles proviennent de `GET /api/admin/groups`. Seules les erreurs communes sont prévues.
-
-```json
-[{ "id": 41, "ip_address": "192.0.2.17", "name": "Salle 12", "group_id": 1 }]
-```
-
-#### POST /api/admin/clients
-
-Associer une IP à un seul groupe. Exiger `ip_address` et `group_id`. Le champ `name` est facultatif et vaut `""` par défaut. Exemple pour `POST /api/admin/clients`.
-
-```json
-{ "ip_address": "2001:db8::17", "name": "Laboratoire", "group_id": 1 }
-```
-
-**Réponse · 201** — Client enregistré.
-
-```json
-{ "id": 42, "ip_address": "2001:db8::17", "name": "Laboratoire", "group_id": 1 }
-```
-
-**Erreurs** — `404` si le groupe est absent, `409` si l’IP est déjà enregistrée, y compris sous une représentation IPv6 équivalente, `422` pour une adresse, un nom ou un groupe invalide.
-
-#### PATCH /api/admin/clients/{id}
-
-Modifier `ip_address`, `name` ou `group_id`. Exemple de réaffectation avec `PATCH /api/admin/clients/42`. Un `group_id` à `null` est interdit.
-
-```json
-{ "group_id": 2 }
-```
-
-**Réponse · 200** — Client réaffecté. Les anciens journaux gardent leur IP et leur groupe historiques.
-
-```json
-{ "id": 42, "ip_address": "2001:db8::17", "name": "Laboratoire", "group_id": 2 }
-```
-
-**Erreurs** — `404` pour un client ou groupe absent, `409` pour une IP déjà utilisée et `422` pour un corps invalide.
-
-#### DELETE /api/admin/clients/{id}
-
-Retirer la fiche. Exemple sans corps, `DELETE /api/admin/clients/42`. Réponse `204` sans JSON. Prévoir `404` si le client est absent et `422` pour un identifiant invalide. Le proxy utilisera le groupe par défaut pour les requêtes suivantes de cette IP tant qu’elle reste sans affectation. Les journaux antérieurs ne sont pas supprimés.
-
 ### POST /api/auth/refresh
 
-**Option distincte, hors premier raccordement.** Le renouvellement évoqué dans le contrat précédent reste à arbitrer. Angular ne possède ni appel de renouvellement, ni restauration de session, ni gestion de cookie de renouvellement. Ne pas imposer cette dépendance aux 26 opérations actuelles.
+**Option distincte, hors premier raccordement.** Le renouvellement évoqué dans le contrat précédent reste à arbitrer. Angular ne possède ni appel de renouvellement, ni restauration de session, ni gestion de cookie de renouvellement. Ne pas imposer cette dépendance aux 30 opérations actuelles.
 
 La proposition initiale prévoit un cookie de renouvellement valide et obligatoire, sans paramètre d’URL ni jeton Bearer requis. Le nom du cookie, sa durée, sa rotation, sa révocation et la protection contre les requêtes intersites restent à définir. Exemple de corps JSON vide pour `POST /api/auth/refresh`.
 
@@ -944,7 +951,7 @@ Appareil ───── DNS ───► DNS Proxy ── règles et journaux �
 - Le délai Angular est de **10 secondes** par appel et de **60 secondes** pour chacune des deux requêtes multipart. Laisser le navigateur fixer le `Content-Type` et le séparateur multipart. Accorder les limites de poids et les délais de traitement de Nginx et de FastAPI.
 - En production, servir le portail en HTTPS et acheminer `/api/` vers FastAPI via Nginx. Convenir de la conservation ou du retrait du préfixe pour éviter une duplication. Les erreurs de l’API doivent conserver leur statut HTTP, sans renvoyer le fichier `index.html` du portail. Voir [l’architecture du dépôt](../../docs/dns-proxy-guide.md).
 - Aucun proxy local n’est déclaré dans [angular.json](angular.json). Un processus FastAPI sur un autre port ne recevra pas automatiquement les appels. Pour l’essai complet, servir la compilation de production derrière le même point d’entrée que FastAPI, ou prévoir un proxy local équivalent.
-- Les neuf `GET` utilisent `cache: 'no-store'` dans le client. Prévoir aussi `Cache-Control: no-store` côté serveur pour la session, l’activité personnelle, le tableau de bord, les journaux DNS, les listes, leurs domaines, les exceptions, les groupes et leurs associations. Exclure les mots de passe et les jetons des journaux.
+- Les dix `GET` utilisent `cache: 'no-store'` dans le client. Prévoir aussi `Cache-Control: no-store` côté serveur pour la session, l’activité personnelle, le tableau de bord, les journaux DNS, les listes, leurs domaines, les exceptions, les groupes, leurs associations et les fiches clients. Exclure les mots de passe et les jetons des journaux.
 - Vérifier le routage avec un accès direct à `/admin/lists` et une requête vers `/api/admin/lists`. Le premier doit charger l’application, qui applique ses guards. Le second doit renvoyer une réponse HTTP de l’API, y compris si la session est absente.
 - La compilation de production ne comporte aucun remplacement de fournisseur par une simulation. Ne pas déployer les sorties `development` ou `demo`. L’absence d’API doit produire une erreur visible. Aucun compte de simulation à créer côté FastAPI.
 
@@ -970,7 +977,7 @@ L’IP identifie la source réseau observée. Elle ne suffit pas à reconnaître
 
 ### Points à valider avec le responsable FastAPI
 
-- [ ] **Routage** — fixer le préfixe transmis à FastAPI, les chemins sans barre finale et le point d’entrée local pour tester les vingt-six opérations ensemble.
+- [ ] **Routage** — fixer le préfixe transmis à FastAPI, les chemins sans barre finale et le point d’entrée local pour tester les trente opérations ensemble.
 - [ ] **Authentification** — confirmer JSON, limites de saisie, rôle `ADMIN`, cinq champs de réponse, durée du jeton, révocation, limitation des tentatives et traitement des erreurs `401`, `403`, `422` et `429`.
 - [ ] **Statistiques** — fixer la période, le fuseau, le sens des deux compteurs de filtrage et la convention de `block_rate`. Valider le schéma public sans donnée individuelle.
 - [ ] **Activité** — vérifier la correspondance HTTP/DNS pour IPv4 et IPv6, les mandataires de confiance, les IP partagées, le groupe par défaut, le volume d’historique et la distinction entre absence de données et accès refusé.
@@ -981,7 +988,8 @@ L’IP identifie la source réseau observée. Elle ne suffit pas à reconnaître
 - [ ] **Imports** — valider les deux envois multipart, le choix du groupe, les limites de poids et de durée dans Nginx et FastAPI, les plafonds de l’aperçu et la gestion d’une modification concurrente entre aperçu et confirmation. Vérifier la transaction et l’historique sur une base de test.
 - [ ] **Exceptions** — vérifier la normalisation, l’unicité par portée, le changement de cible, les conflits `409` et la suppression en cascade. Tester un domaine bloqué dans deux blacklists avec une exception sur une seule.
 - [ ] **Groupes** — vérifier la promotion atomique sous concurrence, le refus des suppressions protégées, la définition d’un groupe en service, le retrait de la dernière whitelist utilisable et la reprise après une association refusée.
-- [ ] **Fonctionnalités futures** — arbitrer les routes de la section 6, la comparaison des IP et le besoin éventuel de pagination. Traiter le renouvellement séparément.
+- [ ] **Clients** — vérifier la normalisation IPv4 et IPv6, le refus des doublons concurrents, le nom vide, l’affectation à un groupe existant et le retour au groupe par défaut après suppression. Évaluer le volume de fiches avant de prévoir une pagination.
+- [ ] **Session** — arbitrer séparément le renouvellement facultatif de la section 6.
 - [ ] **Recette commune** — comparer ces exemples au schéma OpenAPI du backend. Tester une connexion suivie de la lecture du tableau de bord puis d’une déconnexion, les lectures vides et la détection d’un groupe par défaut manquant, une panne, puis deux clients distincts dont les journaux ne doivent jamais être mélangés.
 
 ### Scénarios de compatibilité prioritaires
@@ -994,6 +1002,7 @@ L’IP identifie la source réseau observée. Elle ne suffit pas à reconnaître
 | Filtrer 11 journaux ou domaines puis passer à la seconde page                                             | `total: 11` sur les deux réponses, dix éléments puis un. Les bornes des journaux restent inclusives au début et exclusives à la fin.                                                                                |
 | Ajouter deux formes du même domaine à une liste puis tenter de retirer une ligne d’une autre liste        | Ajout initial accepté, doublon refusé avec `409`, retrait hors liste refusé avec `404`.                                                                                                                             |
 | Analyser un fichier erroné, annuler un aperçu valide puis confirmer un remplacement sur une liste de test | Aucun changement avant confirmation. Après succès, contrôler les domaines, la provenance, l’état, le groupe, l’historique d’import et le compteur. Une erreur pendant la transaction doit préserver l’état initial. |
+| Affecter une IP au groupe A, promouvoir B comme défaut, puis supprimer la fiche client                    | L’IP reste dans A avant suppression. Elle relève ensuite de B. Les journaux conservent leurs données historiques.                                                                                                   |
 
 ### Vérifications côté frontend
 
@@ -1004,6 +1013,6 @@ npm.cmd test -- --watch=false
 npm.cmd run build -- --configuration production
 ```
 
-Les tests avec `HttpTestingController` examinent les méthodes, les URL et le traitement des réponses dans [le service d’authentification](src/app/core/auth/auth.service.spec.ts), [la connexion](src/app/features/public/login/login.spec.ts), [les statistiques](src/app/features/public/stats/stats.spec.ts), [le tableau de bord](src/app/features/admin/dashboard/dashboard.spec.ts), [les journaux](src/app/features/admin/logs/admin-logs.spec.ts), [les listes, leurs domaines et leurs imports](src/app/features/admin/lists/admin-lists.spec.ts), [les exceptions](src/app/features/admin/exceptions/admin-exceptions.spec.ts), [les groupes et leurs associations](src/app/features/admin/groups/admin-groups.spec.ts) et [l’activité](src/app/features/public/my-activity/my-activity.spec.ts). Ils simulent les réponses HTTP. L’isolation des données par FastAPI, le routage via Nginx et la révocation effective des jetons restent à vérifier avec le backend.
+Les tests avec `HttpTestingController` examinent les méthodes, les URL et le traitement des réponses dans [le service d’authentification](src/app/core/auth/auth.service.spec.ts), [la connexion](src/app/features/public/login/login.spec.ts), [les statistiques](src/app/features/public/stats/stats.spec.ts), [le tableau de bord](src/app/features/admin/dashboard/dashboard.spec.ts), [les journaux](src/app/features/admin/logs/admin-logs.spec.ts), [les listes, leurs domaines et leurs imports](src/app/features/admin/lists/admin-lists.spec.ts), [les exceptions](src/app/features/admin/exceptions/admin-exceptions.spec.ts), [les groupes et leurs associations](src/app/features/admin/groups/admin-groups.spec.ts), [les clients](src/app/features/admin/clients/admin-clients.spec.ts) et [l’activité](src/app/features/public/my-activity/my-activity.spec.ts). Ils simulent les réponses HTTP. L’isolation des données par FastAPI, le routage via Nginx et la révocation effective des jetons restent à vérifier avec le backend.
 
 Les [tests du format et de la simulation](src/app/features/admin/lists/domains/domains.spec.ts) couvrent les doublons, les fichiers invalides et le remplacement en mémoire. Pour essayer les deux types en démonstration, utiliser [local.txt](../../data/lists/blacklists/local.txt) et [minors.txt](../../data/lists/whitelists/minors.txt).

@@ -32,6 +32,7 @@ import {
 
 export abstract class AdminGroupsService {
   abstract readonly demo: boolean;
+  abstract getGroups(): Observable<readonly DnsGroup[]>;
   abstract load(): Observable<GroupData>;
   abstract create(fields: GroupFields): Observable<DnsGroup>;
   abstract update(id: number, change: GroupChange): Observable<DnsGroup>;
@@ -76,9 +77,13 @@ export class HttpAdminGroupsService extends AdminGroupsService {
   private readonly lists = inject(AdminListsService);
   private readonly url = '/api/admin/groups';
 
+  getGroups() {
+    return this.request<DnsGroup[]>('GET').pipe(map(readGroups));
+  }
+
   load(): Observable<GroupData> {
     return forkJoin({
-      groups: this.request<DnsGroup[]>('GET').pipe(map(readGroups)),
+      groups: this.getGroups(),
       catalog: this.lists.getLists(),
     }).pipe(
       switchMap(({ groups, catalog }) =>

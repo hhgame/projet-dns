@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { DemoClients } from '../clients/clients.demo';
 import { DnsList } from '../lists/admin-lists.model';
 import { DnsGroup, GroupChange, GroupFields, GroupRow, emptyWhitelist } from './admin-groups.model';
 
@@ -13,8 +14,9 @@ function reject(status: number): never {
   throw new HttpErrorResponse({ status });
 }
 
-// Même durée de vie que les listes de démonstration. Mineurs simule un groupe référencé.
+// Les groupes et leurs clients sont réinitialisés ensemble à la déconnexion.
 export class DemoGroups {
+  readonly clients = new DemoClients();
   private items = [...initialGroups];
   private nextId = initialGroups.length + 1;
   private links = new Map<number, Set<number>>([
@@ -52,7 +54,7 @@ export class DemoGroups {
       mode: fields.mode,
       is_default: false,
     };
-    this.items.push(group);
+    this.items = [...this.items, group];
     this.links.set(group.id, new Set());
     return group;
   }
@@ -65,7 +67,7 @@ export class DemoGroups {
     if (
       (current.is_default && !next.is_default) ||
       lists.some((l) => l.list_type !== next.mode) ||
-      ((next.is_default || id === 2) && emptyWhitelist({ ...next, lists }))
+      ((next.is_default || this.clients.references(id)) && emptyWhitelist({ ...next, lists }))
     )
       reject(409);
     this.items = this.items.map((g) =>
@@ -75,7 +77,7 @@ export class DemoGroups {
   }
 
   remove(id: number) {
-    if (this.find(id).is_default || id === 2) reject(409);
+    if (this.find(id).is_default || this.clients.references(id)) reject(409);
     this.items = this.items.filter((g) => g.id !== id);
     this.links.delete(id);
   }
@@ -95,7 +97,7 @@ export class DemoGroups {
     for (const group of this.rows(catalog)) {
       if (groupId !== undefined && group.id !== groupId) continue;
       if (
-        (group.is_default || group.id === 2) &&
+        (group.is_default || this.clients.references(group.id)) &&
         !emptyWhitelist(group) &&
         emptyWhitelist({ ...group, lists: group.lists.filter((l) => l.id !== list.id) })
       )

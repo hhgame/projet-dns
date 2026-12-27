@@ -74,6 +74,8 @@ describe('Administration avec simulation de développement', () => {
     expect(router.url).toBe('/login');
     await harness.navigateByUrl('/admin/groups');
     expect(router.url).toBe('/login');
+    await harness.navigateByUrl('/admin/clients');
+    expect(router.url).toBe('/login');
     expect(harness.routeNativeElement!.querySelector('aside')).toBeNull();
   });
 
@@ -111,7 +113,7 @@ describe('Administration avec simulation de développement', () => {
         expect(page.querySelector('app-admin-logs')).not.toBeNull();
         expect(page.querySelector('app-admin-logs tbody')).toBeNull();
       }
-      if (link.pathname === '/admin/exceptions' || link.pathname === '/admin/groups') {
+      if (['/admin/exceptions', '/admin/groups', '/admin/clients'].includes(link.pathname)) {
         const component = 'app-admin-' + link.pathname.split('/').pop();
         expect(page.querySelector(component + ' [role=alert]')?.textContent).toContain(
           'démonstration',
