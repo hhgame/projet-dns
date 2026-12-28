@@ -50,11 +50,17 @@ Chaque lecteur exécute une seule instruction PostgreSQL. Les différents calcul
 - **Domaines** — Après retrait des espaces externes et des points finaux, appliquer le codec Python `idna` puis les minuscules ASCII comme [l’importeur](../../../dns-proxy/import_lists.py). Limites de 63 caractères par label et 253 au total après conversion. L’unicité vaut par liste. Le filtre `q` cible le nom ASCII stocké, sans convertir les fragments Unicode en IDNA. Le total et la page partagent un instantané SQL.
 - **Concurrence avec l’importeur** — Le programme externe lit le type avant son écriture et peut réactiver une liste. Éviter les modifications simultanées d’une même liste depuis les deux outils jusqu’à la coordination prévue en phase 7.
 
+## Aperçu des imports
+
+- **Réception** — Le [parseur multipart](https://multipart.readthedocs.io/en/latest/api.html) traite les octets en mémoire après autorisation. L’API compte les octets reçus même sans `Content-Length`, limite le fichier à 1 Mio et le corps à 1 Mio + 16 Kio pour l’enveloppe. Délai de réception de 30 secondes, à coordonner avec Nginx et le délai Angular de 60 secondes.
+- **Ressources** — Sur une cible de 2 vCPU et 3,8 Gio partagée avec PostgreSQL et le DNS, 1 Mio permet déjà des dizaines de milliers de noms ordinaires. Le décodage, la déduplication et le tri nécessitent davantage de mémoire que le fichier. Deux aperçus simultanés par processus, du début de la réception à la fin de l’analyse, puis refus immédiat en `503` au-delà. Réévaluer ces limites avant de multiplier les processus.
+- **Lecture seule** — Une transaction SQL en lecture seule vérifie la liste et lit les groupes compatibles, y compris ceux qui ne lui sont pas associés. La connexion est libérée avant le traitement IDNA hors de la boucle HTTP. L’analyse reprend la normalisation du proxy et continue après chaque nom invalide. Aucun fichier persistant ni historique, aucune réservation de la liste.
+
 ## Propositions à valider
 
 - **Activité** — Limiter l’historique aux 100 dernières lignes sur la période autorisée. Refuser avec `403` si la source ne peut être isolée.
 - **Filtrage** — Préserver exactement un groupe par défaut lors de la future gestion des groupes.
-- **Imports** — Revalider le fichier à la confirmation, remplacer les domaines en une transaction et inscrire l’administrateur authentifié dans l’historique. Les deux envois actuels ne prouvent pas que la liste est restée inchangée entre eux.
+- **Imports** — Revalider le fichier à la confirmation, remplacer les domaines en une transaction et inscrire l’administrateur authentifié dans l’historique. Les deux envois prévus par Angular ne prouvent pas que la liste est restée inchangée entre eux.
 
 ## Authentification — Choix retenus côté backend
 

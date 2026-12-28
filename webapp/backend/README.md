@@ -112,6 +112,14 @@ Ces trois opérations exigent un Bearer et le rôle `ADMIN`. Les réponses porte
 
 Une page vide conserve le total filtré. Après écriture, `domain_count` compte toute la liste. Une liste absente ou un domaine absent de cette liste donne `404`. Un doublon dans la même liste ou la perte de la [dernière whitelist utilisable](docs/DECISIONS.md#gestion-des-listes) donne `409`. Une saisie invalide donne `422`.
 
+## Prévisualiser un import
+
+`POST /api/admin/lists/{id}/import/preview` exige une session Bearer de rôle `ADMIN`. Envoyer en `multipart/form-data` uniquement le fichier non vide `file` (1 Mio maximum) et le texte `list_type` (`blacklist` ou `whitelist`). Le corps complet est limité à 1 040 Kio. Utiliser du texte UTF-8 avec ou sans BOM, des noms simples ou des lignes `hosts` IPv4/IPv6. Les alias sont acceptés et `#` introduit un commentaire.
+
+Le `200` contient `valid_count` (noms uniques), `duplicate_count`, `error_count`, `sample` (8 premiers noms triés), `errors` (20 premières erreurs) et `groups` (groupes du même mode). Un nom invalide donne `invalid_domain` avec son numéro de ligne. Un encodage illisible donne uniquement `invalid_encoding` avec `line: null` et aucun domaine. Ces erreurs d’analyse restent en `200`.
+
+Liste absente `404`, type différent `409`, envoi trop volumineux `413`, formulaire invalide `422`, capacité saturée ou base indisponible `503`. L’aperçu ne conserve aucun fichier, ne télécharge rien et ne modifie ni les domaines ni l’historique. La confirmation reste indisponible.
+
 ## Essais avec Angular
 
 Depuis `webapp/frontend` au commit `ebadb30`, `npm start -- --configuration integration` utilise les services HTTP réels, y compris pour la connexion et le tableau de bord. `proxy.integration.json` redirige `/api` vers `http://127.0.0.1:8000`.
@@ -158,7 +166,7 @@ docker compose @compose run --rm --no-deps backend-tests tests/integration.py
 
 Le premier lancement de Pytest vérifie la configuration, les sondes, les statistiques, les erreurs, le cycle de vie, OpenAPI, les identifiants, Argon2id, les refus de la CLI et la confidentialité des sessions avec des paramètres fictifs. L’indisponibilité est reproduite sur le port 1 du conteneur de test.
 
-Le second lancement vérifie les lectures publiques et le refus des lectures administratives sans jeton via `web_internal`. Il contrôle les 14 opérations sur 11 chemins OpenAPI et le Bearer pour l’administration et la déconnexion. Il nécessite PostgreSQL disponible. Reconstruire les images concernées après modification du code.
+Le second lancement vérifie les lectures publiques et le refus des lectures administratives sans jeton via `web_internal`. Il contrôle les 15 opérations sur 12 chemins OpenAPI et le Bearer pour l’administration et la déconnexion. Il nécessite PostgreSQL disponible. Reconstruire les images concernées après modification du code.
 
 Le script `tests/run-postgres.ps1` peut aussi être lancé seul, sans Compose ni fichier de secrets. Il démarre PostgreSQL 17 en mémoire, sans réseau externe ni port publié. Les connexions TCP utilisent SCRAM avec des identifiants fictifs. Il exécute le lanceur de migrations sur une base neuve et une base en 001, contrôle l’absence de mots de passe en clair dans les traces de rotation, vérifie les échecs et les droits, puis teste l’import et les décisions du proxy avec ses modules montés en lecture seule.
 

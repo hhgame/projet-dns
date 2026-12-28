@@ -8,7 +8,7 @@ Consulter la version analysée depuis la racine du dépôt, sans changer de bran
 git show ebadb30:webapp/frontend/API-CONTRACT.md
 ```
 
-Le contrat compare Angular au backend publié `4497c65`. Après la phase 6B, FastAPI expose 12 des 30 opérations Angular. Les 18 autres restent à développer. Les deux sondes de santé sont hors contrat.
+Le contrat compare Angular au backend publié `4497c65`. En phase 7A, FastAPI expose 13 des 30 opérations Angular. Les 17 autres restent à développer. Les deux sondes de santé sont hors contrat.
 
 ## Lecture de la matrice
 
@@ -27,15 +27,15 @@ Le contrat compare Angular au backend publié `4497c65`. Après la phase 6B, Fas
 | GET | `/api/me/activity` | IP source | 5 | Appel codé | Absent | Absents | Non testée |
 | GET | `/api/admin/stats` | ADMIN | 4A / 4B | Appel codé | Implémenté | Réussis | Validée sur VM |
 | GET | `/api/admin/logs` | ADMIN | 4A / 4B | Appel codé | Implémenté | Réussis | Validée sur VM |
-| GET | `/api/admin/lists` | ADMIN | 6A | Appel codé | Implémenté | Réussis | Non testée |
-| POST | `/api/admin/lists` | ADMIN | 6A | Appel codé | Implémenté | Réussis | Non testée |
-| PATCH | `/api/admin/lists/{id}` | ADMIN | 6A | Appel codé | Implémenté | Réussis | Non testée |
-| DELETE | `/api/admin/lists/{id}` | ADMIN | 6A | Appel codé | Implémenté | Réussis | Non testée |
-| GET | `/api/admin/lists/{id}/domains` | ADMIN | 6B | Appel codé | Implémenté | Réussis | Non testée |
-| POST | `/api/admin/lists/{id}/domains` | ADMIN | 6B | Appel codé | Implémenté | Réussis | Non testée |
-| DELETE | `/api/admin/lists/{id}/domains/{domain_id}` | ADMIN | 6B | Appel codé | Implémenté | Réussis | Non testée |
-| POST | `/api/admin/lists/{id}/import/preview` | ADMIN | 7 | Appel codé | Absent | Absents | Non testée |
-| POST | `/api/admin/lists/{id}/import` | ADMIN | 7 | Appel codé | Absent | Absents | Non testée |
+| GET | `/api/admin/lists` | ADMIN | 6A | Appel codé | Implémenté | Réussis | Validée sur VM |
+| POST | `/api/admin/lists` | ADMIN | 6A | Appel codé | Implémenté | Réussis | Validée sur VM |
+| PATCH | `/api/admin/lists/{id}` | ADMIN | 6A | Appel codé | Implémenté | Réussis | Validée sur VM |
+| DELETE | `/api/admin/lists/{id}` | ADMIN | 6A | Appel codé | Implémenté | Réussis | Validée sur VM |
+| GET | `/api/admin/lists/{id}/domains` | ADMIN | 6B | Appel codé | Implémenté | Réussis | Validée sur VM |
+| POST | `/api/admin/lists/{id}/domains` | ADMIN | 6B | Appel codé | Implémenté | Réussis | Validée sur VM |
+| DELETE | `/api/admin/lists/{id}/domains/{domain_id}` | ADMIN | 6B | Appel codé | Implémenté | Réussis | Validée sur VM |
+| POST | `/api/admin/lists/{id}/import/preview` | ADMIN | 7A | Appel codé | Implémenté | Réussis | Non testée |
+| POST | `/api/admin/lists/{id}/import` | ADMIN | 7B | Appel codé | Absent | Absents | Non testée |
 
 ## Vérifications sur `ebadb30`
 
@@ -45,9 +45,13 @@ En phase 4B, `toDashboard` et `readPage` ont accepté sous Node les réponses HT
 
 La recette manuelle du portail avec la VM Debian a confirmé les statistiques publiques, la session, le tableau de bord et les journaux.
 
-En phase 6A, les méthodes de `HttpAdminListsService`, `readList`, `readLists` et `remoteUrl` ont été exercées sous Node avec un adaptateur HTTP vers l’API jetable. Le formulaire complet, l’interrupteur et la suppression sont compatibles à ce niveau. L’essai des listes dans le portail reste prévu en 6C.2.
+En phase 6A, les méthodes de `HttpAdminListsService`, `readList`, `readLists` et `remoteUrl` ont été exercées sous Node avec un adaptateur HTTP vers l’API jetable. Le formulaire complet, l’interrupteur et la suppression sont compatibles à ce niveau.
 
-En phase 6B, les méthodes `getDomains`, `addDomain` et `removeDomain` et les fonctions `normalizeDomain` et `readDomainPage` ont été testées sous Node avec le même type d’adaptateur vers Uvicorn. Les essais incluent la saisie Unicode, la recherche et les pages de 10, 1 et 0 entrée. La recette en navigateur reste à faire.
+En phase 6B, les méthodes `getDomains`, `addDomain` et `removeDomain` et les fonctions `normalizeDomain` et `readDomainPage` ont été testées sous Node avec le même type d’adaptateur vers Uvicorn. Les essais incluent la saisie Unicode, la recherche et les pages de 10, 1 et 0 entrée.
+
+En 6C.2, la recette manuelle du portail en mode `integration` sur Debian a confirmé la gestion des listes et des domaines et les effets DNS sans redémarrage du proxy.
+
+En 7A, `HttpAdminListsService.previewImport` a envoyé sous Node les formulaires sérialisés par `FormData` via un adaptateur HTTP vers Uvicorn. `readImportPreview` a accepté les réponses et les résultats concordent avec `parseDomains` et `demoPreview` sur quatre fichiers fictifs. L’essai en navigateur de l’aperçu reste à faire.
 
 Depuis 6C.1, la création et le renommage sont limités côté backend à 255 points de code après normalisation (`422`). L’alignement Angular reste à convenir. Le [contrôle de la dernière whitelist](DECISIONS.md#gestion-des-listes) peut produire `409` lors d’une désactivation, d’une suppression de liste ou du retrait d’un domaine.
 

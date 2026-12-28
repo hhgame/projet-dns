@@ -9,14 +9,15 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from psycopg_pool import PoolClosed, PoolTimeout, TooManyRequests
 from pydantic import BeforeValidator
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ..auth.dependencies import require_admin, unavailable
 from ..auth.models import AuthError
-from . import domains, lists
+from . import domains, lists, preview
 from .dashboard import read_dashboard
 from .domain_models import DomainInput, DomainPage, DomainQuery
-from .list_models import DnsList, ListChange, ListCreate
+from .list_models import DnsList, ListChange, ListCreate, ListType
 from .logs import read_logs
 from .schema import AdminStats, LogsPage, LogsQuery
 
@@ -170,3 +171,36 @@ def delete_domain(request: Request, list_id: ListId, domain_id: DomainId) -> Dns
         raise invalid_parameters()
     with list_transaction(request) as connection:
         return domains.remove_domain(connection, list_id, domain_id)
+
+
+def _preview(request: Request, list_id: int, content: bytes, list_type: ListType) -> preview.ImportPreview:
+    with list_transaction(request) as connection:
+        groups = preview.compatible_groups(connection, list_id, list_type)
+    # La connexion est rendue au pool avant l'analyse IDNA et le tri.
+    return preview.build_preview(content, groups)
+
+
+@router.post(
+    "/lists/{id}/import/preview", summary="Prévisualiser un fichier de domaines sans écriture",
+    responses={**LIST_ERRORS, 413: {"model": AuthError, "description": "Envoi trop volumineux"}},
+    openapi_extra={"requestBody": {
+        "required": True,
+        "content": {"multipart/form-data": {"schema": {
+            "type": "object", "additionalProperties": False, "required": ["file", "list_type"],
+            "properties": {
+                "file": {"type": "string", "format": "binary", "description": "UTF-8, 1 Mio maximum"},
+                "list_type": {"type": "string", "enum": ["blacklist", "whitelist"]},
+            },
+        }}},
+    }},
+)
+async def preview_import(request: Request, list_id: ListId) -> preview.ImportPreview:
+    if request.query_params:
+        raise invalid_parameters()
+    if not preview.slots.acquire(blocking=False):
+        raise unavailable()
+    try:
+        content, list_type = await preview.receive_upload(request)
+        return await run_in_threadpool(_preview, request, list_id, content, list_type)
+    finally:
+        preview.slots.release()

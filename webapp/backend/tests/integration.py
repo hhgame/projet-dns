@@ -46,6 +46,7 @@ def test_admin_requires_bearer():
             "/api/admin/lists": {"get", "post"}, "/api/admin/lists/{id}": {"patch", "delete"},
             "/api/admin/lists/{id}/domains": {"get", "post"},
             "/api/admin/lists/{id}/domains/{domain_id}": {"delete"},
+            "/api/admin/lists/{id}/import/preview": {"post"},
         }
         assert not spec.get("security")
         for path, methods in spec["paths"].items():

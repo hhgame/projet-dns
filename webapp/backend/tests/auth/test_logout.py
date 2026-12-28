@@ -143,6 +143,7 @@ def test_logout_and_admin_operations_require_bearer(client):
         "/api/admin/lists": {"get", "post"}, "/api/admin/lists/{id}": {"patch", "delete"},
         "/api/admin/lists/{id}/domains": {"get", "post"},
         "/api/admin/lists/{id}/domains/{domain_id}": {"delete"},
+        "/api/admin/lists/{id}/import/preview": {"post"},
     }
     assert set(spec["paths"]) == set(expected)
     for path, methods in expected.items():

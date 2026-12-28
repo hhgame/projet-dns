@@ -80,6 +80,7 @@ def test_openapi_development():
             "/api/admin/stats", "/api/admin/logs",
             "/api/admin/lists", "/api/admin/lists/{id}",
             "/api/admin/lists/{id}/domains", "/api/admin/lists/{id}/domains/{domain_id}",
+            "/api/admin/lists/{id}/import/preview",
         }
         assert "503" in schema["paths"]["/api/health/ready"]["get"]["responses"]
 
