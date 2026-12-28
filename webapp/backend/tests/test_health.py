@@ -77,6 +77,7 @@ def test_openapi_development():
         assert set(schema["paths"]) == {
             "/api/health/live", "/api/health/ready", "/api/public/stats",
             "/api/auth/login", "/api/auth/logout",
+            "/api/admin/stats", "/api/admin/logs",
         }
         assert "503" in schema["paths"]["/api/health/ready"]["get"]["responses"]
 

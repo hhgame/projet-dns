@@ -1,6 +1,6 @@
 # Vigie DNS — Décisions techniques
 
-Le [backend FastAPI](../README.md) fournit la connexion et la déconnexion des administrateurs, les statistiques publiques et deux sondes techniques. La [matrice API](API_COMPATIBILITY.md) distingue les tests backend de l’intégration Angular. Les choix ci-dessous couvrent aussi les phases futures.
+Le [backend FastAPI](../README.md) fournit la connexion et la déconnexion des administrateurs, les statistiques publiques, le tableau de bord, les journaux et deux sondes techniques. La [matrice API](API_COMPATIBILITY.md) distingue les tests backend de l’intégration Angular. Les choix ci-dessous couvrent aussi les phases futures.
 
 ## Décisions retenues côté backend
 
@@ -11,7 +11,7 @@ Le [backend FastAPI](../README.md) fournit la connexion et la déconnexion des a
 | FastAPI, Pydantic, OpenAPI et préfixe `/api` | Décrire les entrées et sorties, limiter les champs exposés selon le public et comparer l’interface générée au contrat Angular. |
 | PostgreSQL existant, Psycopg 3 synchrone avec pool | Partager la source de vérité avec le proxy, borner les connexions et garder les transactions explicites. |
 | SQL paramétré | Séparer les données des instructions SQL. Choisir les colonnes et sens de tri dans une liste autorisée. |
-| Argon2id | Protéger les mots de passe avec un hachage dédié dont le coût mémoire et le temps de calcul seront mesurés dans Docker. |
+| Argon2id | Protéger les mots de passe avec un hachage dédié dont le coût mémoire et le temps de calcul doivent rester compatibles avec les ressources disponibles. |
 | Sessions révocables avec expiration et jeton Bearer opaque | Angular transmet le jeton sans le décoder. Le serveur vérifie à chaque appel protégé la validité de la session et les droits du compte. |
 | Pytest | Automatiser les scénarios métier et les refus d’accès. Tester sur PostgreSQL isolé les contraintes, les droits et les transactions. |
 | V1 sans renouvellement ni téléchargement distant | Couvrir les appels existants et limiter les mécanismes de session et les accès réseau sortants. Une URL distante indique la provenance. |
@@ -28,9 +28,9 @@ Le pool démarre sans connexion initiale. Docker vérifie le processus avec `/ap
 - La configuration est celle de l’instantané, sans restriction temporelle. Toutes les listes activées comptent, même vides ou sans groupe, listes blanches et noires confondues. Un domaine présent dans plusieurs listes activées compte une fois. Les exceptions ne sont pas soustraites.
 - Le modèle de réponse limite les données aux agrégats. Des variations de faible volume peuvent rester déductibles sur un petit réseau. La fréquence de publication reste à discuter si le portail devient accessible au-delà du laboratoire.
 
-## Lectures administratives internes — Phase 4A
+## Lectures administratives — Phases 4A et 4B
 
-Chaque lecteur exécute une seule instruction PostgreSQL. Les différents calculs d’une réponse partagent ainsi le même instantané. Le code administratif n’enregistre aucune route. Les modèles public et administratif partagent le contrôle des volumes et du taux, sans inclure de champ individuel dans le modèle public.
+Chaque lecteur exécute une seule instruction PostgreSQL. Les différents calculs d’une réponse partagent ainsi le même instantané. Le routeur `/api/admin` vérifie la session et le rôle avant d’emprunter une connexion pour la lecture. Il désactive la mise en cache et masque les valeurs des filtres dans les réponses de validation. Les modèles public et administratif partagent le contrôle des volumes et du taux, sans inclure de champ individuel dans le modèle public.
 
 - **Tableau de bord** — Même fenêtre glissante de 24 heures que la vue publique. `date_bin` aligne les heures sur le début de la fenêtre et `generate_series` complète les heures sans trafic. Les compteurs de configuration correspondent aux clients enregistrés, à tous les groupes et aux listes activées. Les classements portent sur les journaux, y compris les IP sans fiche client.
 - **Journaux** — Les filtres se cumulent. `strpos` sur du texte en minuscules traite `%` et `_` littéralement. `host(client_ip)` retire le masque. Les noms historiques proviennent de `query_logs`. L’intervalle UTC est fermé à gauche et ouvert à droite. Sans bornes, la lecture couvre tout l’historique disponible.
@@ -49,7 +49,7 @@ Chaque lecteur exécute une seule instruction PostgreSQL. Les différents calcul
 La [migration 002](../../../database/migrations/002_admin_auth.sql) isole les comptes et sessions dans le schéma `auth`. FastAPI conserve `dns_backend`. L’importeur utilise `dns_importer` pour éviter tout accès aux comptes. La [commande de création](../README.md#créer-un-administrateur) utilise `dns_admin_cli`. La [procédure de mise à jour](../../../database/README.md#mise-à-jour-vers-002) inclut la rotation du secret auparavant partagé.
 
 - **Création** — Une connexion Psycopg ponctuelle suffit pour une seule transaction. Le rôle peut uniquement insérer l’identifiant et l’empreinte. La contrainte d’unicité arbitre aussi les créations concurrentes. Aucune lecture préalable ni récupération d’identifiant n’est nécessaire.
-- **Mot de passe** — [argon2-cffi](https://argon2-cffi.readthedocs.io/en/stable/api.html) génère le sel de chaque empreinte Argon2id. Paramètres initiaux de 19 Mio, deux itérations et un degré de parallélisme de 1. Le coût reste à mesurer sur la VM. La saisie est conservée à l’identique, avec un minimum de 15 points de code à la création et le plafond de 128 unités UTF-16 du formulaire Angular.
+- **Mot de passe** — [argon2-cffi](https://argon2-cffi.readthedocs.io/en/stable/api.html) génère le sel de chaque empreinte Argon2id. Paramètres initiaux de 19 Mio, deux itérations et un degré de parallélisme de 1. La mesure unitaire sur VM reste à compléter par un test de charge. La saisie est conservée à l’identique, avec un minimum de 15 points de code à la création et le plafond de 128 unités UTF-16 du formulaire Angular.
 
 ### Sessions internes
 
@@ -70,7 +70,7 @@ La désactivation d’un compte bloque ses sessions tant qu’il reste inactif. 
 ### Déconnexion et autorisations
 
 - **Déconnexion** — Le [Bearer FastAPI](https://fastapi.tiangolo.com/reference/security/#fastapi.security.HTTPBearer) est extrait sans lecture SQL. La révocation conditionnelle valide déjà le compte et la session. Un seul appel concurrent peut obtenir `204`. Par convention, un jeton expiré ou déjà révoqué donne `401` avec le même défi Bearer qu’un jeton invalide. Le filtrage des erreurs de corps JSON par `LoginRoute` reste limité à la connexion.
-- **Routes administratives futures** — Utiliser `Depends(require_admin)`. Sa dépendance `get_current_admin` vérifie la session en base et retourne l’identité interne. Le contrôle du rôle exact `ADMIN` réutilise cette identité sans nouvelle requête. Une session invalide entraîne `401`, un rôle insuffisant `403`. Aucun traitement métier ne doit précéder ces contrôles.
+- **Routes administratives** — Le routeur commun impose `Depends(require_admin)`. Sa dépendance `get_current_admin` vérifie la session en base et retourne l’identité interne. Le contrôle du rôle exact `ADMIN` réutilise cette identité sans nouvelle requête. Une session invalide entraîne `401`, un rôle insuffisant `403`. Aucun traitement métier ne doit précéder ces contrôles.
 
 ## Décisions à coordonner
 

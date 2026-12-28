@@ -202,7 +202,12 @@ def test_session_refused_for_access_and_logout(client, credentials, protected_ap
                 owner.execute("UPDATE auth.admin_users SET is_active = false")
     protected_app.state.pool = client.app.state.pool
     with TestClient(protected_app) as protected:
-        for result in (protected.get("/protected", headers=headers), client.post(LOGOUT, headers=headers)):
+        for result in (
+            protected.get("/protected", headers=headers),
+            client.get("/api/admin/stats", headers=headers),
+            client.get("/api/admin/logs?limit=10&offset=0&order=desc", headers=headers),
+            client.post(LOGOUT, headers=headers),
+        ):
             assert result.status_code == 401
             assert result.headers["www-authenticate"] == "Bearer"
             assert result.headers["cache-control"] == "no-store"

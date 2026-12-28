@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from . import health
+from .admin import routes as admin
 from .auth import routes as auth
 from .auth.service import LoginService
 from .config import load_settings
@@ -56,4 +57,5 @@ def create_app() -> FastAPI:
     app.include_router(health.router, prefix="/api")
     app.include_router(stats.router, prefix="/api")
     app.include_router(auth.router, prefix="/api")
+    app.include_router(admin.router, prefix="/api")
     return app

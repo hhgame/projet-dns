@@ -30,19 +30,24 @@ def test_running_public_stats():
         assert abs(data["block_rate"] - 100 * data["blocked"] / data["total"]) <= 0.005001
 
 
-def test_admin_is_not_exposed():
+def test_admin_requires_bearer():
     with httpx2.Client(base_url=f"{API}/", trust_env=False) as client:
         for path in ("admin/stats", "admin/logs"):
-            assert client.get(path).status_code == 404
+            response = client.get(path)
+            assert response.status_code == 401
+            assert response.headers["www-authenticate"] == "Bearer"
+            assert response.headers["cache-control"] == "no-store"
         spec = client.get("openapi.json").json()
         assert {path: set(methods) for path, methods in spec["paths"].items()} == {
             "/api/health/live": {"get"}, "/api/health/ready": {"get"},
             "/api/public/stats": {"get"}, "/api/auth/login": {"post"},
             "/api/auth/logout": {"post"},
+            "/api/admin/stats": {"get"}, "/api/admin/logs": {"get"},
         }
         assert not spec.get("security")
         for path, methods in spec["paths"].items():
             operation = next(iter(methods.values()))
-            expected = [{"HTTPBearer": []}] if path == "/api/auth/logout" else []
+            protected = path == "/api/auth/logout" or path.startswith("/api/admin/")
+            expected = [{"HTTPBearer": []}] if protected else []
             assert operation.get("security", []) == expected
-        assert not {"AdminStats", "LogsPage", "DnsLog"} & spec["components"]["schemas"].keys()
+        assert {"AdminStats", "LogsPage", "DnsLog"} <= spec["components"]["schemas"].keys()

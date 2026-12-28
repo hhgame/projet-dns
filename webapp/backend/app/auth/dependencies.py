@@ -1,4 +1,4 @@
-"""Extraction du jeton et autorisation des futures opérations administratives."""
+"""Extraction du jeton et autorisation des opérations administratives."""
 
 from typing import Annotated
 

@@ -8,7 +8,7 @@ Consulter la version analysée depuis la racine du dépôt, sans changer de bran
 git show ebadb30:webapp/frontend/API-CONTRACT.md
 ```
 
-Le contrat compare Angular au backend publié `4497c65`. La matrice inclut aussi la déconnexion publiée en phase 2E (`d16f2c6`). Sur les 30 opérations, FastAPI en expose 3, dispose de 2 lectures internes et n’a pas encore implémenté les 25 autres. Les deux sondes de santé sont hors contrat.
+Le contrat compare Angular au backend publié `4497c65`. Depuis, les phases 2E et 4B ont ajouté la déconnexion et les deux lectures administratives. FastAPI expose 5 des 30 opérations Angular. Les 25 autres restent à développer. Les deux sondes de santé sont hors contrat.
 
 ## Lecture de la matrice
 
@@ -25,8 +25,8 @@ Le contrat compare Angular au backend publié `4497c65`. La matrice inclut aussi
 | POST | `/api/auth/logout` | Bearer valide | 2E | Appel codé | Implémenté | Réussis | Non testée |
 | GET | `/api/public/stats` | Public | 3 | Appel codé | Implémenté | Réussis | Non testée |
 | GET | `/api/me/activity` | IP source | 5 | Appel codé | Absent | Absents | Non testée |
-| GET | `/api/admin/stats` | ADMIN | 4A / 4B | Appel codé | Lecture interne prête | Modèles et SQL validés | HTTP à raccorder |
-| GET | `/api/admin/logs` | ADMIN | 4A / 4B | Appel codé | Lecture interne prête | Modèles et SQL validés | HTTP à raccorder |
+| GET | `/api/admin/stats` | ADMIN | 4A / 4B | Appel codé | Implémenté | Réussis | Non testée |
+| GET | `/api/admin/logs` | ADMIN | 4A / 4B | Appel codé | Implémenté | Réussis | Non testée |
 | GET | `/api/admin/lists` | ADMIN | 6 | Appel codé | Absent | Absents | Non testée |
 | POST | `/api/admin/lists` | ADMIN | 6 | Appel codé | Absent | Absents | Non testée |
 | PATCH | `/api/admin/lists/{id}` | ADMIN | 6 | Appel codé | Absent | Absents | Non testée |
@@ -41,6 +41,8 @@ Le contrat compare Angular au backend publié `4497c65`. La matrice inclut aussi
 
 Sous Node, `normalizeUsername`, `validPassword`, `HttpAuthApi.login`, `AuthService.startSession` et `HttpAuthApi.logout` ont été exercés avec un adaptateur HTTP vers Uvicorn et PostgreSQL 17 jetables. La connexion a fourni les cinq champs attendus et un jeton vérifié en base. La déconnexion a donné `204` sans corps, puis `401` à la réutilisation. `toPublicStats` a accepté la réponse publique réelle.
 
+En phase 4B, `toDashboard` et `readPage` ont accepté sous Node les réponses HTTP réelles avec et sans trafic, le domaine racine, les 24 tranches et des pages de 10, 1 et 0 entrée. Les deux routes ont refusé le jeton après déconnexion.
+
 La configuration `integration` et son proxy ont été examinés. Le formulaire, la navigation et le transport Angular dans un navigateur restent à tester.
 
 ## Contrôles historiques sur `5adec12`
@@ -51,7 +53,7 @@ La méthode `HttpAuthApi.logout` du même commit a été testée sous Node avec 
 
 La fonction TypeScript `toPublicStats` du commit `5adec12` a accepté la réponse HTTP réelle lors d’un contrôle sous Node. Les agrégats ont été vérifiés avec PostgreSQL. Le parcours depuis l’écran Angular reste à tester. Les [conventions de calcul](DECISIONS.md) sont provisoires.
 
-En phase 4A, les fonctions TypeScript `toDashboard` et `readPage` du même commit ont accepté des données fictives sérialisées par Pydantic. Les chemins administratifs sont absents d’OpenAPI et renvoient `404`. Après la phase 2, la phase 4B devra contrôler la session et le rôle `ADMIN` avant tout accès SQL, puis tester les réponses HTTP et le parcours Angular.
+En phase 4A, les fonctions TypeScript `toDashboard` et `readPage` du même commit ont accepté des données fictives sérialisées par Pydantic. Les deux chemins administratifs étaient alors absents d’OpenAPI et renvoyaient `404`.
 
 ## Phase 9 — 15 appels Angular
 

@@ -131,7 +131,7 @@ def test_role_must_be_exactly_admin(protected_app, role):
     protected_app.state.business.assert_not_called()
 
 
-def test_only_logout_requires_bearer(client):
+def test_logout_and_admin_reads_require_bearer(client):
     spec = client.get("/api/openapi.json").json()
     assert not spec.get("security")
     scheme = spec["components"]["securitySchemes"]["HTTPBearer"]
@@ -139,12 +139,13 @@ def test_only_logout_requires_bearer(client):
     expected = {
         "/api/health/live": "get", "/api/health/ready": "get", "/api/public/stats": "get",
         "/api/auth/login": "post", PATH: "post",
+        "/api/admin/stats": "get", "/api/admin/logs": "get",
     }
     assert set(spec["paths"]) == set(expected)
     for path, method in expected.items():
         assert set(spec["paths"][path]) == {method}
         assert spec["paths"][path][method].get("security", []) == (
-            [{"HTTPBearer": []}] if path == PATH else []
+            [{"HTTPBearer": []}] if path == PATH or path.startswith("/api/admin/") else []
         )
     operation = spec["paths"][PATH]["post"]
     assert "requestBody" not in operation

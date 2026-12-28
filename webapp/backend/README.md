@@ -1,6 +1,6 @@
 # Vigie DNS — Backend FastAPI
 
-Le backend fournit la connexion et la déconnexion des administrateurs, les statistiques publiques et deux sondes HTTP sous `/api/health`. La [matrice Angular](docs/API_COMPATIBILITY.md) précise les opérations disponibles. Les routes sous `/api/admin/` restent fermées.
+Le backend fournit les statistiques publiques, l’authentification, les lectures administratives et deux sondes HTTP sous `/api/health`. La [matrice Angular](docs/API_COMPATIBILITY.md) précise les opérations disponibles.
 
 ## Démarrage local avec PowerShell
 
@@ -72,11 +72,20 @@ Chaque processus Uvicorn admet cinq tentatives par identifiant normalisé sur 60
 
 Par convention, une déconnexion répétée ou une session expirée renvoie `401` avec `WWW-Authenticate: Bearer`. La même réponse couvre un jeton absent, malformé ou inconnu et un compte désactivé. En cas de `503` ou de `500`, la révocation n’est pas confirmée.
 
+## Lectures administratives
+
+Les deux routes exigent `Authorization: Bearer <access_token>` et le rôle `ADMIN`. Elles renvoient `Cache-Control: no-store`. Éviter de journaliser les URL contenant les filtres DNS, y compris côté mandataire.
+
+- `GET /api/admin/stats` fournit sans paramètre le trafic des 24 dernières heures, 24 tranches horaires, les compteurs de configuration, les classements et les dernières requêtes.
+- `GET /api/admin/logs?limit=10&offset=0&order=desc` exige ces trois paramètres. `limit` vaut toujours 10, `offset` est positif ou nul et `order` vaut `asc` ou `desc`. Les filtres facultatifs `ip`, `domain`, `group_name`, `action`, `from` et `to` se cumulent. Les bornes UTC incluent `from` et excluent `to`. La réponse conserve le `total` filtré même si `items` est vide.
+
+Une session invalide entraîne `401`, un rôle insuffisant `403`, des paramètres invalides ou répétés `422`, une indisponibilité SQL `503` et une erreur interne `500`.
+
 ## Essais avec Angular
 
 Depuis `webapp/frontend` au commit `ebadb30`, `npm start -- --configuration integration` utilise les services HTTP réels, y compris pour la connexion et le tableau de bord. `proxy.integration.json` redirige `/api` vers `http://127.0.0.1:8000`.
 
-Pour la recette, prévoir une base isolée en 002 et un compte fictif créé par la CLI. Les statistiques publiques, la connexion et la déconnexion sont disponibles. Le tableau de bord renverra `404` jusqu’à la phase 4B.
+Pour la recette, prévoir une base isolée en 002 et un compte fictif créé par la CLI. Tester le tableau de bord et les journaux après connexion, puis vérifier le refus d’accès après déconnexion.
 
 ## Statistiques publiques
 
@@ -101,9 +110,9 @@ Compose injecte les variables dans le conteneur. L’application ne lit aucun fi
 - `app/main.py` expose la fabrique `create_app` utilisée par Uvicorn. Elle valide la configuration via `app/config.py` et gère le pool pendant le cycle de vie FastAPI.
 - `app/database.py` configure Psycopg 3 synchrone avec 0 à 5 connexions par processus, 10 demandes en attente au maximum, 3 s pour la connexion et 3 s pour l’acquisition. PostgreSQL limite chaque requête à 2 s.
 - `app/health.py` sépare disponibilité HTTP et accès SQL. Seule la seconde sonde emprunte une connexion. Les erreurs publiques restent génériques.
-- `app/auth/routes.py` expose la connexion et la déconnexion. `service.py` limite les tentatives et vérifie le mot de passe. `sessions.py` gère les sessions de 900 secondes fixes avec le pool `dns_backend`. `dependencies.py` fournit les contrôles d’identité et de rôle pour les futures routes administratives.
+- `app/auth/routes.py` expose la connexion et la déconnexion. `service.py` limite les tentatives et vérifie le mot de passe. `sessions.py` gère les sessions de 900 secondes fixes avec le pool `dns_backend`. `dependencies.py` fournit les contrôles d’identité et de rôle pour les routes administratives.
 - `app/stats/` sépare la route HTTP, la requête agrégée et le modèle Pydantic qui contrôle les compteurs et calcule le taux.
-- `app/admin/` contient uniquement les modèles et les lecteurs internes du tableau de bord et des journaux. Aucun routeur administratif n’est enregistré. Les deux adresses prévues renvoient `404` jusqu’au raccordement sécurisé en phase 4B.
+- `app/admin/routes.py` protège le routeur commun et réutilise les lecteurs de `dashboard.py` et `logs.py` ainsi que les modèles de `schema.py`.
 
 Le conteneur de développement utilise un utilisateur non privilégié et un système de fichiers en lecture seule. Le serveur ignore les en-têtes de transfert et aucune origine CORS n’est autorisée explicitement. Voir les [décisions techniques](docs/DECISIONS.md).
 
@@ -118,10 +127,10 @@ docker compose @compose run --rm --no-deps backend-tests tests/integration.py
 
 Le premier lancement de Pytest vérifie la configuration, les sondes, les statistiques, les erreurs, le cycle de vie, OpenAPI, les identifiants, Argon2id, les refus de la CLI et la confidentialité des sessions avec des paramètres fictifs. L’indisponibilité est reproduite sur le port 1 du conteneur de test.
 
-Le second lancement appelle les trois routes GET du backend démarré via `web_internal`, sans accès direct à la base. Il vérifie les cinq opérations OpenAPI et l’exigence du Bearer pour la seule déconnexion. Il nécessite PostgreSQL disponible. Reconstruire les images concernées après modification du code.
+Le second lancement contrôle les trois lectures publiques et le refus des deux lectures administratives sans jeton via `web_internal`. Il vérifie les sept opérations OpenAPI et le Bearer pour les deux lectures administratives et la déconnexion. Il nécessite PostgreSQL disponible. Reconstruire les images concernées après modification du code.
 
 Le script `tests/run-postgres.ps1` peut aussi être lancé seul, sans Compose ni fichier de secrets. Il démarre PostgreSQL 17 en mémoire, sans réseau externe ni port publié. Les connexions TCP utilisent SCRAM avec des identifiants fictifs. Il exécute le lanceur de migrations sur une base neuve et une base en 001, contrôle l’absence de mots de passe en clair dans les traces de rotation, vérifie les échecs et les droits, puis teste l’import et les décisions du proxy avec ses modules montés en lecture seule.
 
 Les lectures administratives et les créations de comptes utilisent une copie par scénario. Un pseudo-terminal Linux permet de tester la commande réelle et la désactivation de l’écho. Une connexion distincte sous `dns_backend` permet de vérifier le mot de passe fictif. Seule la base des tests statistiques accorde le droit de créer des tables temporaires à `dns_backend`. Enfin, le script rejoue les quatre tests HTTP contre une API éphémère sur la même boucle locale et arrête les conteneurs de test.
 
-`tests/auth/postgres_http.py` crée un administrateur fictif par CLI et lance Uvicorn deux fois sur la même copie isolée. Il vérifie la révocation, la persistance de la seconde session, son expiration contrôlée et l’accès public. Les tests PostgreSQL couvrent aussi deux créations CLI concurrentes, les quotas et l’annulation au `COMMIT` d’une création ou d’une révocation de session. Les contrôles d’autorisation utilisent une application FastAPI réservée aux tests.
+`tests/auth/postgres_http.py` crée un administrateur fictif par CLI et lance Uvicorn deux fois sur la même copie isolée. Il vérifie la révocation, la persistance de la seconde session, son expiration contrôlée et l’accès public. Les tests PostgreSQL couvrent aussi deux créations CLI concurrentes, les quotas et l’annulation au `COMMIT` d’une création ou d’une révocation de session. `tests/admin/postgres_routes.py` vérifie les accès réels aux deux lectures, les données renvoyées, la concurrence et les erreurs SQL.
