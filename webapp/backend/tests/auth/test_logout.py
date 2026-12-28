@@ -131,22 +131,24 @@ def test_role_must_be_exactly_admin(protected_app, role):
     protected_app.state.business.assert_not_called()
 
 
-def test_logout_and_admin_reads_require_bearer(client):
+def test_logout_and_admin_operations_require_bearer(client):
     spec = client.get("/api/openapi.json").json()
     assert not spec.get("security")
     scheme = spec["components"]["securitySchemes"]["HTTPBearer"]
     assert (scheme["type"], scheme["scheme"]) == ("http", "bearer")
     expected = {
-        "/api/health/live": "get", "/api/health/ready": "get", "/api/public/stats": "get",
-        "/api/auth/login": "post", PATH: "post",
-        "/api/admin/stats": "get", "/api/admin/logs": "get",
+        "/api/health/live": {"get"}, "/api/health/ready": {"get"}, "/api/public/stats": {"get"},
+        "/api/auth/login": {"post"}, PATH: {"post"},
+        "/api/admin/stats": {"get"}, "/api/admin/logs": {"get"},
+        "/api/admin/lists": {"get", "post"}, "/api/admin/lists/{id}": {"patch", "delete"},
     }
     assert set(spec["paths"]) == set(expected)
-    for path, method in expected.items():
-        assert set(spec["paths"][path]) == {method}
-        assert spec["paths"][path][method].get("security", []) == (
-            [{"HTTPBearer": []}] if path == PATH or path.startswith("/api/admin/") else []
-        )
+    for path, methods in expected.items():
+        assert set(spec["paths"][path]) == methods
+        for method in methods:
+            protected = path == PATH or path.startswith("/api/admin/")
+            expected_security = [{"HTTPBearer": []}] if protected else []
+            assert spec["paths"][path][method].get("security", []) == expected_security
     operation = spec["paths"][PATH]["post"]
     assert "requestBody" not in operation
     assert not operation.get("parameters")

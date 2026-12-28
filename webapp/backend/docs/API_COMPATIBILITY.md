@@ -8,11 +8,11 @@ Consulter la version analysée depuis la racine du dépôt, sans changer de bran
 git show ebadb30:webapp/frontend/API-CONTRACT.md
 ```
 
-Le contrat compare Angular au backend publié `4497c65`. Depuis, les phases 2E et 4B ont ajouté la déconnexion et les deux lectures administratives. FastAPI expose 5 des 30 opérations Angular. Les 25 autres restent à développer. Les deux sondes de santé sont hors contrat.
+Le contrat compare Angular au backend publié `4497c65`. Les phases 2E, 4B et 6A ont depuis ajouté la déconnexion, les lectures administratives et le CRUD des listes. FastAPI expose 9 des 30 opérations Angular. Les 21 autres restent à développer. Les deux sondes de santé sont hors contrat.
 
 ## Lecture de la matrice
 
-- **Appel codé** indique que le service TypeScript construit la requête. Aucun parcours complet avec `ebadb30` n’a encore été validé. Voir le [mode integration](../README.md#essais-avec-angular).
+- **Appel codé** indique que le service TypeScript construit la requête. La colonne Intégration indique les parcours validés depuis le portail. Voir le [mode integration](../README.md#essais-avec-angular).
 - **ADMIN** exige une session Bearer valide et le rôle exact `ADMIN`. **IP source** désigne un accès sans session limité à l’adresse observée par une chaîne de confiance vérifiée.
 - **Tests API** concerne les tests du backend. **Intégration** désigne les essais de bout en bout avec Angular et l’API réelle.
 - **Phase** identifie le lot de développement. Les statistiques publiques (3) et les lectures administratives internes (4A) précèdent les sessions (2). Le raccordement administratif en HTTP (4B) exige une authentification opérationnelle.
@@ -21,19 +21,19 @@ Le contrat compare Angular au backend publié `4497c65`. Depuis, les phases 2E e
 
 | Méthode | Chemin | Accès | Phase | Frontend | Backend | Tests API | Intégration |
 |---|---|---|---|---|---|---|---|
-| POST | `/api/auth/login` | Public | 2D | Appel codé | Implémenté | Réussis | Non testée |
-| POST | `/api/auth/logout` | Bearer valide | 2E | Appel codé | Implémenté | Réussis | Non testée |
-| GET | `/api/public/stats` | Public | 3 | Appel codé | Implémenté | Réussis | Non testée |
+| POST | `/api/auth/login` | Public | 2D | Appel codé | Implémenté | Réussis | Validée sur VM |
+| POST | `/api/auth/logout` | Bearer valide | 2E | Appel codé | Implémenté | Réussis | Validée sur VM |
+| GET | `/api/public/stats` | Public | 3 | Appel codé | Implémenté | Réussis | Validée sur VM |
 | GET | `/api/me/activity` | IP source | 5 | Appel codé | Absent | Absents | Non testée |
-| GET | `/api/admin/stats` | ADMIN | 4A / 4B | Appel codé | Implémenté | Réussis | Non testée |
-| GET | `/api/admin/logs` | ADMIN | 4A / 4B | Appel codé | Implémenté | Réussis | Non testée |
-| GET | `/api/admin/lists` | ADMIN | 6 | Appel codé | Absent | Absents | Non testée |
-| POST | `/api/admin/lists` | ADMIN | 6 | Appel codé | Absent | Absents | Non testée |
-| PATCH | `/api/admin/lists/{id}` | ADMIN | 6 | Appel codé | Absent | Absents | Non testée |
-| DELETE | `/api/admin/lists/{id}` | ADMIN | 6 | Appel codé | Absent | Absents | Non testée |
-| GET | `/api/admin/lists/{id}/domains` | ADMIN | 6 | Appel codé | Absent | Absents | Non testée |
-| POST | `/api/admin/lists/{id}/domains` | ADMIN | 6 | Appel codé | Absent | Absents | Non testée |
-| DELETE | `/api/admin/lists/{id}/domains/{domain_id}` | ADMIN | 6 | Appel codé | Absent | Absents | Non testée |
+| GET | `/api/admin/stats` | ADMIN | 4A / 4B | Appel codé | Implémenté | Réussis | Validée sur VM |
+| GET | `/api/admin/logs` | ADMIN | 4A / 4B | Appel codé | Implémenté | Réussis | Validée sur VM |
+| GET | `/api/admin/lists` | ADMIN | 6A | Appel codé | Implémenté | Réussis | Non testée |
+| POST | `/api/admin/lists` | ADMIN | 6A | Appel codé | Implémenté | Réussis | Non testée |
+| PATCH | `/api/admin/lists/{id}` | ADMIN | 6A | Appel codé | Implémenté | Réussis | Non testée |
+| DELETE | `/api/admin/lists/{id}` | ADMIN | 6A | Appel codé | Implémenté | Réussis | Non testée |
+| GET | `/api/admin/lists/{id}/domains` | ADMIN | 6B | Appel codé | Absent | Absents | Non testée |
+| POST | `/api/admin/lists/{id}/domains` | ADMIN | 6B | Appel codé | Absent | Absents | Non testée |
+| DELETE | `/api/admin/lists/{id}/domains/{domain_id}` | ADMIN | 6B | Appel codé | Absent | Absents | Non testée |
 | POST | `/api/admin/lists/{id}/import/preview` | ADMIN | 7 | Appel codé | Absent | Absents | Non testée |
 | POST | `/api/admin/lists/{id}/import` | ADMIN | 7 | Appel codé | Absent | Absents | Non testée |
 
@@ -43,15 +43,17 @@ Sous Node, `normalizeUsername`, `validPassword`, `HttpAuthApi.login`, `AuthServi
 
 En phase 4B, `toDashboard` et `readPage` ont accepté sous Node les réponses HTTP réelles avec et sans trafic, le domaine racine, les 24 tranches et des pages de 10, 1 et 0 entrée. Les deux routes ont refusé le jeton après déconnexion.
 
-La configuration `integration` et son proxy ont été examinés. Le formulaire, la navigation et le transport Angular dans un navigateur restent à tester.
+La recette manuelle du portail avec la VM Debian a confirmé les statistiques publiques, la session, le tableau de bord et les journaux.
+
+En phase 6A, les méthodes de `HttpAdminListsService`, `readList`, `readLists` et `remoteUrl` ont été exercées sous Node avec un adaptateur HTTP vers l’API jetable. Le formulaire complet, l’interrupteur et la suppression sont compatibles à ce niveau. L’essai des listes dans le portail reste prévu en 6C.
 
 ## Contrôles historiques sur `5adec12`
 
-Sous Node, la méthode `AuthService.startSession` extraite de `5adec12` a accepté les cinq champs de la réponse HTTP réelle de connexion. Le jeton conservé correspond à celui vérifié par le backend sur PostgreSQL isolé. Le parcours depuis le formulaire jusqu’au tableau de bord reste à tester après raccordement des routes administratives.
+Sous Node, la méthode `AuthService.startSession` extraite de `5adec12` a accepté les cinq champs de la réponse HTTP réelle de connexion. Le jeton conservé correspond à celui vérifié par le backend sur PostgreSQL isolé. Le parcours complet a été vérifié ensuite avec `ebadb30`.
 
 La méthode `HttpAuthApi.logout` du même commit a été testée sous Node avec un adaptateur HTTP vers Uvicorn. Le premier appel sans corps a reçu `204` sans contenu. La convention retenue est `401` pour une session déjà révoquée ou expirée. Angular efface la session locale avant l’appel et ne réessaie pas en cas de panne réseau.
 
-La fonction TypeScript `toPublicStats` du commit `5adec12` a accepté la réponse HTTP réelle lors d’un contrôle sous Node. Les agrégats ont été vérifiés avec PostgreSQL. Le parcours depuis l’écran Angular reste à tester. Les [conventions de calcul](DECISIONS.md) sont provisoires.
+La fonction TypeScript `toPublicStats` du commit `5adec12` a accepté la réponse HTTP réelle lors d’un contrôle sous Node. Les agrégats ont été vérifiés avec PostgreSQL. Les [conventions de calcul](DECISIONS.md) sont provisoires.
 
 En phase 4A, les fonctions TypeScript `toDashboard` et `readPage` du même commit ont accepté des données fictives sérialisées par Pydantic. Les deux chemins administratifs étaient alors absents d’OpenAPI et renvoyaient `404`.
 

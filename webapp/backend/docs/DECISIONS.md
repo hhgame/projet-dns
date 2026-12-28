@@ -1,6 +1,6 @@
 # Vigie DNS — Décisions techniques
 
-Le [backend FastAPI](../README.md) fournit la connexion et la déconnexion des administrateurs, les statistiques publiques, le tableau de bord, les journaux et deux sondes techniques. La [matrice API](API_COMPATIBILITY.md) distingue les tests backend de l’intégration Angular. Les choix ci-dessous couvrent aussi les phases futures.
+Le [backend FastAPI](../README.md) fournit la connexion et la déconnexion des administrateurs, les statistiques publiques, le tableau de bord, les journaux, la gestion des listes et deux sondes techniques. La [matrice API](API_COMPATIBILITY.md) distingue les tests backend de l’intégration Angular. Les choix ci-dessous couvrent aussi les phases futures.
 
 ## Décisions retenues côté backend
 
@@ -38,10 +38,18 @@ Chaque lecteur exécute une seule instruction PostgreSQL. Les différents calcul
 - **À confirmer avec Yasmine** — Toujours 24 tranches, même à trafic nul. Cinq résultats au maximum par tableau. À égalité de volume, départager par domaine croissant ou par adresse en ordre PostgreSQL `INET`. Pour les journaux, exiger `limit=10`, `offset` non négatif et `order` explicite comme dans le service Angular.
 - **Performance** — Mesurer sur un volume représentatif avant toute évolution. Étudier un index `(timestamp DESC, id DESC)`, puis éventuellement `(action, timestamp DESC, id DESC)`. Les recherches de fragments, les classements, le total exact et les grands décalages peuvent rester coûteux. Un index trigramme nécessiterait de réécrire la recherche avec des motifs littéraux échappés et de valider son intérêt. Aucun index ajouté.
 
+## Gestion des listes
+
+- **Catalogue** — Une jointure externe avec agrégation inclut les listes sans domaine. Le nom est nettoyé aux extrémités, puis PostgreSQL garantit son unicité en distinguant la casse. Les URL restent des métadonnées.
+- **Écritures** — Chaque transaction utilise les droits existants de `dns_backend`. Le PATCH verrouille la liste avant de fusionner les champs présents et de valider la provenance. Deux modifications partielles de champs distincts se conservent. Pour un même champ, la dernière écriture validée prévaut. Le contrat ne fournit pas de version du formulaire.
+- **Type** — Refuser un changement incompatible avec le mode d’un groupe associé ou qui laisserait des exceptions ciblées sur une whitelist. La suppression s’appuie sur les clés étrangères de 001.
+- **Dernière whitelist** — Le proxy bloque tout sans correspondance en mode whitelist. Par précaution, la désactivation ou la suppression qui ferait perdre la dernière whitelist active et non vide d’un groupe par défaut ou affecté à un client reçoit `409`. Les groupes sont verrouillés par ID avant de vérifier les autres listes. Confirmer ce périmètre avec Hugo et Yasmine.
+- **Concurrence avec l’importeur** — Le programme externe lit le type avant son écriture et peut réactiver une liste. Éviter les modifications simultanées d’une même liste depuis les deux outils en attendant un protocole commun.
+
 ## Propositions à valider
 
 - **Activité** — Limiter l’historique aux 100 dernières lignes sur la période autorisée. Refuser avec `403` si la source ne peut être isolée.
-- **Filtrage** — Refuser avec `409` un changement incompatible ou la perte de la dernière whitelist utilisable d’un groupe en service. Préserver exactement un groupe par défaut.
+- **Filtrage** — Préserver exactement un groupe par défaut lors de la future gestion des groupes.
 - **Imports** — Revalider le fichier à la confirmation, remplacer les domaines en une transaction et inscrire l’administrateur authentifié dans l’historique. Les deux envois actuels ne prouvent pas que la liste est restée inchangée entre eux.
 
 ## Authentification — Choix retenus côté backend

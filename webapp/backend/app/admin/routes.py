@@ -1,16 +1,21 @@
-"""Lectures administratives protégées, sans mise en cache des données DNS."""
+"""Opérations administratives protégées, sans mise en cache des données DNS."""
 
+from contextlib import contextmanager
 from typing import Annotated
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from psycopg_pool import PoolClosed, PoolTimeout, TooManyRequests
+from pydantic import BeforeValidator
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ..auth.dependencies import require_admin, unavailable
 from ..auth.models import AuthError
+from . import lists
 from .dashboard import read_dashboard
+from .list_models import DnsList, ListChange, ListFields
 from .logs import read_logs
 from .schema import AdminStats, LogsPage, LogsQuery
 
@@ -29,6 +34,10 @@ class AdminRoute(APIRoute):
             except RequestValidationError:
                 # La réponse standard pourrait reprendre une IP ou un domaine.
                 raise invalid_parameters() from None
+            except StarletteHTTPException as exc:
+                if exc.status_code == 400:  # Corps JSON impossible à décoder
+                    raise invalid_parameters() from None
+                raise
             except (psycopg.OperationalError, psycopg.InterfaceError, PoolTimeout,
                     PoolClosed, TooManyRequests):
                 raise unavailable() from None
@@ -69,3 +78,63 @@ def admin_logs(request: Request, query: Annotated[LogsQuery, Query()]) -> LogsPa
         raise invalid_parameters()
     with request.app.state.pool.connection() as connection:
         return read_logs(connection, query)
+
+
+def decimal_id(value: str) -> int:
+    if not value.isascii() or not value.isdecimal():
+        raise ValueError("Identifiant décimal attendu")
+    return int(value)
+
+
+ListId = Annotated[int, BeforeValidator(decimal_id), Path(alias="id", gt=0, le=2**53 - 1)]
+CONFLICT = {409: {"model": AuthError, "description": "Conflit de configuration"}}
+LIST_ERRORS = {**CONFLICT, 404: {"model": AuthError, "description": "Liste introuvable"}}
+
+
+@contextmanager
+def list_transaction(request: Request):
+    headers = {"Cache-Control": "no-store"}
+    try:
+        with request.app.state.pool.connection() as connection, connection.transaction():
+            yield connection
+    except lists.ListNotFound:
+        raise HTTPException(404, "Liste introuvable.", headers=headers) from None
+    except lists.InvalidChange:
+        raise invalid_parameters() from None
+    except (lists.ListConflict, psycopg.errors.UniqueViolation, psycopg.errors.ForeignKeyViolation,
+            psycopg.errors.SerializationFailure, psycopg.errors.DeadlockDetected):
+        raise HTTPException(409, "Conflit de configuration.", headers=headers) from None
+
+
+@router.get("/lists", summary="Consulter les listes et leurs nombres de domaines")
+def get_lists(request: Request) -> list[DnsList]:
+    if request.query_params:
+        raise invalid_parameters()
+    with request.app.state.pool.connection() as connection:
+        return lists.read_lists(connection)
+
+
+@router.post("/lists", status_code=201, summary="Créer une liste vide", responses=CONFLICT)
+def post_list(request: Request, fields: ListFields) -> DnsList:
+    if request.query_params:
+        raise invalid_parameters()
+    with list_transaction(request) as connection:
+        return lists.create_list(connection, fields)
+
+
+@router.patch("/lists/{id}", summary="Modifier une liste", responses=LIST_ERRORS)
+def patch_list(request: Request, list_id: ListId, change: ListChange) -> DnsList:
+    if request.query_params or not change:
+        raise invalid_parameters()
+    with list_transaction(request) as connection:
+        return lists.update_list(connection, list_id, change)
+
+
+@router.delete("/lists/{id}", status_code=204, response_class=Response,
+               summary="Supprimer une liste", responses=LIST_ERRORS)
+def remove_list(request: Request, list_id: ListId) -> Response:
+    if request.query_params:
+        raise invalid_parameters()
+    with list_transaction(request) as connection:
+        lists.delete_list(connection, list_id)
+    return Response(status_code=204)
