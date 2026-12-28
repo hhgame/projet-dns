@@ -1,6 +1,6 @@
 # Vigie DNS — Décisions techniques
 
-Le [backend FastAPI](../README.md) fournit la connexion et la déconnexion des administrateurs, les statistiques publiques, le tableau de bord, les journaux, la gestion des listes et deux sondes techniques. La [matrice API](API_COMPATIBILITY.md) distingue les tests backend de l’intégration Angular. Les choix ci-dessous couvrent aussi les phases futures.
+Le [backend FastAPI](../README.md) fournit la connexion et la déconnexion des administrateurs, les statistiques publiques, le tableau de bord, les journaux, la gestion des listes et de leurs domaines et deux sondes techniques. La [matrice API](API_COMPATIBILITY.md) distingue les tests backend de l’intégration Angular. Les choix ci-dessous couvrent aussi les phases futures.
 
 ## Décisions retenues côté backend
 
@@ -43,7 +43,8 @@ Chaque lecteur exécute une seule instruction PostgreSQL. Les différents calcul
 - **Catalogue** — Une jointure externe avec agrégation inclut les listes sans domaine. Le nom est nettoyé aux extrémités, puis PostgreSQL garantit son unicité en distinguant la casse. Les URL restent des métadonnées.
 - **Écritures** — Chaque transaction utilise les droits existants de `dns_backend`. Le PATCH verrouille la liste avant de fusionner les champs présents et de valider la provenance. Deux modifications partielles de champs distincts se conservent. Pour un même champ, la dernière écriture validée prévaut. Le contrat ne fournit pas de version du formulaire.
 - **Type** — Refuser un changement incompatible avec le mode d’un groupe associé ou qui laisserait des exceptions ciblées sur une whitelist. La suppression s’appuie sur les clés étrangères de 001.
-- **Dernière whitelist** — Le proxy bloque tout sans correspondance en mode whitelist. Par précaution, la désactivation ou la suppression qui ferait perdre la dernière whitelist active et non vide d’un groupe par défaut ou affecté à un client reçoit `409`. Les groupes sont verrouillés par ID avant de vérifier les autres listes. Confirmer ce périmètre avec Hugo et Yasmine.
+- **Dernière whitelist** — Le proxy bloque tout sans correspondance en mode whitelist. Par précaution, la désactivation ou la suppression qui ferait perdre la dernière whitelist active et non vide d’un groupe par défaut ou affecté à un client reçoit `409`. Les groupes sont verrouillés par ID avant de vérifier les autres listes. Pour un retrait individuel, vérifier d’abord que le domaine appartient à la liste verrouillée. Si c’est son dernier domaine, exécuter la protection avant le retrait, pendant que la liste est encore non vide.
+- **Domaines** — Après retrait des espaces externes et des points finaux, appliquer le codec Python `idna` puis les minuscules ASCII comme [l’importeur](../../../dns-proxy/import_lists.py). Limites de 63 caractères par label et 253 au total après conversion. L’unicité vaut par liste. Le filtre `q` cible le nom ASCII stocké, sans convertir les fragments Unicode en IDNA. Le total et la page partagent un instantané SQL.
 - **Concurrence avec l’importeur** — Le programme externe lit le type avant son écriture et peut réactiver une liste. Éviter les modifications simultanées d’une même liste depuis les deux outils en attendant un protocole commun.
 
 ## Propositions à valider

@@ -1,37 +1,23 @@
 from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import psycopg
 import pytest
-from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.admin.list_models import DnsList, ListFields
 from app.auth.dependencies import get_current_admin
-from app.auth.sessions import AdminIdentity
-from app.main import create_app
 
 PATH = "/api/admin/lists"
 FIELDS = dict(name="Campus", list_type="blacklist", source_type="local", source_url=None, enabled=True)
 ITEM = dict(**FIELDS, id=1, domain_count=0)
 
 
-@pytest.fixture
-def client(local_config, monkeypatch):
-    with TestClient(create_app()) as http:
-        monkeypatch.setattr(http.app.state.pool, "connection", MagicMock())
-        yield http
-
-
-@pytest.fixture
-def admin(client):
-    client.app.dependency_overrides[get_current_admin] = lambda: AdminIdentity(1, "operator")
-    return client
-
-
 @pytest.mark.parametrize("method,path,body", [
     ("GET", PATH, None), ("POST", PATH, FIELDS),
     ("PATCH", PATH + "/1", {"enabled": False}), ("DELETE", PATH + "/1", None),
+    ("GET", PATH + "/1/domains?limit=10&offset=0", None),
+    ("POST", PATH + "/1/domains", {"domain": "example.org"}),
+    ("DELETE", PATH + "/1/domains/1", None),
 ])
 def test_authorization_before_list_access(client, method, path, body):
     for role, expected in [(None, 401), ("READER", 403)]:

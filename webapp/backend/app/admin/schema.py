@@ -84,18 +84,9 @@ class AdminStats(TrafficTotals):
         return self
 
 
-class LogsQuery(InternalModel):
-    """Paramètres effectivement envoyés par le service Angular."""
-
+class PageQuery(InternalModel):
     limit: int = Field(ge=PAGE_SIZE, le=PAGE_SIZE)
     offset: Count
-    order: Literal["asc", "desc"]
-    ip: Text | None = None
-    domain: Text | None = None
-    group_name: Text | None = None
-    action: Action | None = None
-    from_: AwareDatetime | None = Field(default=None, alias="from")
-    to: AwareDatetime | None = None
 
     @field_validator("limit", "offset", mode="before")
     @classmethod
@@ -105,6 +96,16 @@ class LogsQuery(InternalModel):
         if type(value) is not int:
             raise ValueError("Entier décimal attendu")
         return value
+
+
+class LogsQuery(PageQuery):
+    order: Literal["asc", "desc"]
+    ip: Text | None = None
+    domain: Text | None = None
+    group_name: Text | None = None
+    action: Action | None = None
+    from_: AwareDatetime | None = Field(default=None, alias="from")
+    to: AwareDatetime | None = None
 
     @field_validator("ip", "domain", "group_name")
     @classmethod

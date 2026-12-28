@@ -13,8 +13,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ..auth.dependencies import require_admin, unavailable
 from ..auth.models import AuthError
-from . import lists
+from . import domains, lists
 from .dashboard import read_dashboard
+from .domain_models import DomainInput, DomainPage, DomainQuery
 from .list_models import DnsList, ListChange, ListFields
 from .logs import read_logs
 from .schema import AdminStats, LogsPage, LogsQuery
@@ -87,8 +88,10 @@ def decimal_id(value: str) -> int:
 
 
 ListId = Annotated[int, BeforeValidator(decimal_id), Path(alias="id", gt=0, le=2**53 - 1)]
+DomainId = Annotated[int, BeforeValidator(decimal_id), Path(gt=0, le=2**53 - 1)]
 CONFLICT = {409: {"model": AuthError, "description": "Conflit de configuration"}}
-LIST_ERRORS = {**CONFLICT, 404: {"model": AuthError, "description": "Liste introuvable"}}
+LIST_MISSING = {404: {"model": AuthError, "description": "Liste introuvable"}}
+LIST_ERRORS = {**CONFLICT, **LIST_MISSING}
 
 
 @contextmanager
@@ -99,6 +102,8 @@ def list_transaction(request: Request):
             yield connection
     except lists.ListNotFound:
         raise HTTPException(404, "Liste introuvable.", headers=headers) from None
+    except domains.DomainNotFound:
+        raise HTTPException(404, "Domaine introuvable.", headers=headers) from None
     except lists.InvalidChange:
         raise invalid_parameters() from None
     except (lists.ListConflict, psycopg.errors.UniqueViolation, psycopg.errors.ForeignKeyViolation,
@@ -138,3 +143,30 @@ def remove_list(request: Request, list_id: ListId) -> Response:
     with list_transaction(request) as connection:
         lists.delete_list(connection, list_id)
     return Response(status_code=204)
+
+
+@router.get("/lists/{id}/domains", summary="Consulter les domaines d’une liste", responses=LIST_MISSING)
+def get_domains(request: Request, list_id: ListId, query: Annotated[DomainQuery, Query()]) -> DomainPage:
+    if len(request.query_params.multi_items()) != len(request.query_params):
+        raise invalid_parameters()
+    with list_transaction(request) as connection:
+        return domains.read_domains(connection, list_id, query)
+
+
+@router.post("/lists/{id}/domains", status_code=201, summary="Ajouter un domaine", responses=LIST_ERRORS)
+def post_domain(request: Request, list_id: ListId, item: DomainInput) -> DnsList:
+    if request.query_params:
+        raise invalid_parameters()
+    with list_transaction(request) as connection:
+        return domains.add_domain(connection, list_id, item.domain)
+
+
+@router.delete(
+    "/lists/{id}/domains/{domain_id}", summary="Retirer un domaine",
+    responses={**CONFLICT, 404: {"model": AuthError, "description": "Liste ou domaine introuvable"}},
+)
+def delete_domain(request: Request, list_id: ListId, domain_id: DomainId) -> DnsList:
+    if request.query_params:
+        raise invalid_parameters()
+    with list_transaction(request) as connection:
+        return domains.remove_domain(connection, list_id, domain_id)

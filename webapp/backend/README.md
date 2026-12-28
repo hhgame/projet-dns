@@ -1,6 +1,6 @@
 # Vigie DNS — Backend FastAPI
 
-Le backend fournit les statistiques publiques, l’authentification, les lectures administratives, la gestion des listes et deux sondes HTTP sous `/api/health`. La [matrice Angular](docs/API_COMPATIBILITY.md) précise les opérations disponibles.
+Le backend fournit les statistiques publiques, l’authentification, les lectures administratives, la gestion des listes et de leurs domaines et deux sondes HTTP sous `/api/health`. La [matrice Angular](docs/API_COMPATIBILITY.md) précise les opérations disponibles.
 
 ## Démarrage local avec PowerShell
 
@@ -96,6 +96,18 @@ Le formulaire de création exige `name`, `list_type` (`blacklist` ou `whitelist`
 
 Un PATCH peut envoyer le formulaire ou uniquement les champs modifiés, par exemple `{"enabled":false}`. Pour revenir à une provenance locale, envoyer `{"source_type":"local","source_url":null}`. Une liste absente donne `404`, un doublon ou un [conflit de configuration](docs/DECISIONS.md#gestion-des-listes) donne `409` et une saisie invalide donne `422`.
 
+## Domaines d’une liste
+
+Ces trois opérations exigent un Bearer et le rôle `ADMIN`. Les réponses portent `Cache-Control: no-store`.
+
+| Opération | Résultat |
+|---|---|
+| `GET /api/admin/lists/{id}/domains?limit=10&offset=0` | `200` avec `total` après filtrage et `items` triés par domaine ASCII puis ID. Les deux paramètres sont obligatoires. Le filtre facultatif `q` recherche un fragment littéral sans distinction de casse. |
+| `POST /api/admin/lists/{id}/domains` | `201` avec la liste actualisée. Le corps `{"domain":"Münich.Example."}` ajoute `xn--mnich-kva.example`. |
+| `DELETE /api/admin/lists/{id}/domains/{domain_id}` | `200` avec la liste actualisée. Utiliser l’identifiant du domaine renvoyé dans `items`. |
+
+Une page vide conserve le total filtré. Après écriture, `domain_count` compte toute la liste. Une liste absente ou un domaine absent de cette liste donne `404`. Un doublon dans la même liste ou la perte de la [dernière whitelist utilisable](docs/DECISIONS.md#gestion-des-listes) donne `409`. Une saisie invalide donne `422`.
+
 ## Essais avec Angular
 
 Depuis `webapp/frontend` au commit `ebadb30`, `npm start -- --configuration integration` utilise les services HTTP réels, y compris pour la connexion et le tableau de bord. `proxy.integration.json` redirige `/api` vers `http://127.0.0.1:8000`.
@@ -127,7 +139,7 @@ Compose injecte les variables dans le conteneur. L’application ne lit aucun fi
 - `app/health.py` sépare disponibilité HTTP et accès SQL. Seule la seconde sonde emprunte une connexion. Les erreurs publiques restent génériques.
 - `app/auth/routes.py` expose la connexion et la déconnexion. `service.py` limite les tentatives et vérifie le mot de passe. `sessions.py` gère les sessions de 900 secondes fixes avec le pool `dns_backend`. `dependencies.py` fournit les contrôles d’identité et de rôle pour les routes administratives.
 - `app/stats/` sépare la route HTTP, la requête agrégée et le modèle Pydantic qui contrôle les compteurs et calcule le taux.
-- `app/admin/routes.py` protège le routeur commun et réutilise les lecteurs de `dashboard.py` et `logs.py`. `list_models.py` et `lists.py` définissent la validation et les opérations SQL sur les listes.
+- `app/admin/routes.py` protège le routeur commun et réutilise les lecteurs de `dashboard.py` et `logs.py`. `list_models.py` et `lists.py` gèrent les listes, `domain_models.py` et `domains.py` leurs domaines.
 
 Le conteneur de développement utilise un utilisateur non privilégié et un système de fichiers en lecture seule. Le serveur ignore les en-têtes de transfert et aucune origine CORS n’est autorisée explicitement. Voir les [décisions techniques](docs/DECISIONS.md).
 
@@ -142,10 +154,10 @@ docker compose @compose run --rm --no-deps backend-tests tests/integration.py
 
 Le premier lancement de Pytest vérifie la configuration, les sondes, les statistiques, les erreurs, le cycle de vie, OpenAPI, les identifiants, Argon2id, les refus de la CLI et la confidentialité des sessions avec des paramètres fictifs. L’indisponibilité est reproduite sur le port 1 du conteneur de test.
 
-Le second lancement vérifie les lectures publiques et le refus des lectures administratives sans jeton via `web_internal`. Il contrôle les 11 opérations sur 9 chemins OpenAPI et le Bearer pour l’administration et la déconnexion. Il nécessite PostgreSQL disponible. Reconstruire les images concernées après modification du code.
+Le second lancement vérifie les lectures publiques et le refus des lectures administratives sans jeton via `web_internal`. Il contrôle les 14 opérations sur 11 chemins OpenAPI et le Bearer pour l’administration et la déconnexion. Il nécessite PostgreSQL disponible. Reconstruire les images concernées après modification du code.
 
 Le script `tests/run-postgres.ps1` peut aussi être lancé seul, sans Compose ni fichier de secrets. Il démarre PostgreSQL 17 en mémoire, sans réseau externe ni port publié. Les connexions TCP utilisent SCRAM avec des identifiants fictifs. Il exécute le lanceur de migrations sur une base neuve et une base en 001, contrôle l’absence de mots de passe en clair dans les traces de rotation, vérifie les échecs et les droits, puis teste l’import et les décisions du proxy avec ses modules montés en lecture seule.
 
 Les lectures administratives et les créations de comptes utilisent une copie par scénario. Un pseudo-terminal Linux permet de tester la commande réelle et la désactivation de l’écho. Une connexion distincte sous `dns_backend` permet de vérifier le mot de passe fictif. Seule la base des tests statistiques accorde le droit de créer des tables temporaires à `dns_backend`. Enfin, le script rejoue les quatre tests HTTP contre une API éphémère sur la même boucle locale et arrête les conteneurs de test.
 
-`tests/auth/postgres_http.py` crée un administrateur fictif par CLI et lance Uvicorn deux fois sur la même copie isolée. Il vérifie la révocation, la persistance de la seconde session, son expiration contrôlée et l’accès public. Les tests PostgreSQL couvrent aussi deux créations CLI concurrentes, les quotas et l’annulation au `COMMIT` d’une création ou d’une révocation de session. `tests/admin/postgres_routes.py` vérifie les accès réels aux deux lectures, les données renvoyées, la concurrence et les erreurs SQL. `tests/admin/postgres_lists.py` couvre le CRUD réel, les conflits et les cascades sur des copies jetables.
+`tests/auth/postgres_http.py` crée un administrateur fictif par CLI et lance Uvicorn deux fois sur la même copie isolée. Il vérifie la révocation, la persistance de la seconde session, son expiration contrôlée et l’accès public. Les tests PostgreSQL couvrent aussi deux créations CLI concurrentes, les quotas et l’annulation au `COMMIT` d’une création ou d’une révocation de session. `tests/admin/postgres_routes.py` vérifie les accès réels aux deux lectures, les données renvoyées, la concurrence et les erreurs SQL. `tests/admin/postgres_lists.py` couvre le CRUD réel, les conflits et les cascades sur des copies jetables. `tests/admin/postgres_domains.py` vérifie les domaines et les décisions du module DNS monté en lecture seule.

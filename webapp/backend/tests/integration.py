@@ -32,7 +32,7 @@ def test_running_public_stats():
 
 def test_admin_requires_bearer():
     with httpx2.Client(base_url=f"{API}/", trust_env=False) as client:
-        for path in ("admin/stats", "admin/logs", "admin/lists"):
+        for path in ("admin/stats", "admin/logs", "admin/lists", "admin/lists/1/domains"):
             response = client.get(path)
             assert response.status_code == 401
             assert response.headers["www-authenticate"] == "Bearer"
@@ -44,6 +44,8 @@ def test_admin_requires_bearer():
             "/api/auth/logout": {"post"},
             "/api/admin/stats": {"get"}, "/api/admin/logs": {"get"},
             "/api/admin/lists": {"get", "post"}, "/api/admin/lists/{id}": {"patch", "delete"},
+            "/api/admin/lists/{id}/domains": {"get", "post"},
+            "/api/admin/lists/{id}/domains/{domain_id}": {"delete"},
         }
         assert not spec.get("security")
         for path, methods in spec["paths"].items():
