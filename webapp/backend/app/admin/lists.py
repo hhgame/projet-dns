@@ -4,7 +4,7 @@ from psycopg import Connection
 from psycopg.rows import dict_row
 from pydantic import ValidationError
 
-from .list_models import DnsList, ListChange, ListFields
+from .list_models import MAX_LIST_NAME, DnsList, ListChange, ListCreate, ListFields
 
 
 class ListNotFound(Exception):
@@ -30,13 +30,16 @@ def read_lists(db: Connection) -> list[DnsList]:
         return [DnsList.model_validate(row) for row in cursor]
 
 
-def create_list(db: Connection, fields: ListFields) -> DnsList:
+def create_list(db: Connection, fields: ListCreate) -> DnsList:
     with db.cursor(row_factory=dict_row) as cursor:
         row = cursor.execute("""
             INSERT INTO lists (name, list_type, source_type, source_url, enabled)
             VALUES (%(name)s, %(list_type)s, %(source_type)s, %(source_url)s, %(enabled)s)
+            ON CONFLICT (name) DO NOTHING
             RETURNING id, name, list_type, source_type, source_url, enabled, 0 AS domain_count
         """, fields.model_dump()).fetchone()
+    if row is None:
+        raise ListConflict
     return DnsList.model_validate(row)
 
 
@@ -65,28 +68,32 @@ def check_type_change(db: Connection, list_id: int, new_type: str) -> None:
 
 
 def protect_last_whitelist(db: Connection, list_id: int) -> None:
-    # Deux listes distinctes du même groupe peuvent être retirées en concurrence.
-    # Verrouiller les groupes dans le même ordre, puis relire après toute attente.
+    # Sérialiser les retraits du même groupe sans bloquer la clé étrangère
+    # des journaux DNS. Relire les alternatives après toute attente.
     db.execute("""
         SELECT g.id FROM dns_groups g JOIN group_lists gl ON gl.group_id = g.id
         WHERE gl.list_id = %s AND g.mode = 'whitelist'
-        ORDER BY g.id FOR UPDATE OF g
+        ORDER BY g.id FOR NO KEY UPDATE OF g
     """, (list_id,))
-    loses_filter = db.execute("""
-        SELECT EXISTS (
-            SELECT 1 FROM dns_groups g JOIN group_lists gl ON gl.group_id = g.id
-            WHERE gl.list_id = %(id)s AND g.mode = 'whitelist'
-              AND (g.is_default OR EXISTS (SELECT 1 FROM clients WHERE group_id = g.id))
-              AND EXISTS (SELECT 1 FROM domains WHERE list_id = %(id)s)
-              AND NOT EXISTS (
-                  SELECT 1 FROM group_lists other JOIN lists l ON l.id = other.list_id
-                  WHERE other.group_id = g.id AND l.id <> %(id)s
-                    AND l.list_type = 'whitelist' AND l.enabled
-                    AND EXISTS (SELECT 1 FROM domains WHERE list_id = l.id)
-              )
-        )
-    """, {"id": list_id}).fetchone()[0]
-    if loses_filter:
+    # Sans alternative, bloquer aussi les nouvelles affectations par clé
+    # étrangère, puis vérifier les clients sur un instantané frais.
+    at_risk = db.execute("""
+        SELECT g.id FROM dns_groups g JOIN group_lists gl ON gl.group_id = g.id
+        WHERE gl.list_id = %(id)s AND g.mode = 'whitelist'
+          AND EXISTS (SELECT 1 FROM domains WHERE list_id = %(id)s)
+          AND NOT EXISTS (
+              SELECT 1 FROM group_lists other JOIN lists l ON l.id = other.list_id
+              WHERE other.group_id = g.id AND l.id <> %(id)s
+                AND l.list_type = 'whitelist' AND l.enabled
+                AND EXISTS (SELECT 1 FROM domains WHERE list_id = l.id)
+          )
+        ORDER BY g.id FOR UPDATE OF g
+    """, {"id": list_id}).fetchall()
+    if at_risk and db.execute("""
+        SELECT 1 FROM dns_groups g WHERE g.id = ANY(%s)
+          AND (g.is_default OR EXISTS (SELECT 1 FROM clients WHERE group_id = g.id))
+        LIMIT 1
+    """, ([row[0] for row in at_risk],)).fetchone():
         raise ListConflict
 
 
@@ -96,6 +103,8 @@ def update_list(db: Connection, list_id: int, change: ListChange) -> DnsList:
         fields = ListFields.model_validate(current.model_dump() | change)
     except ValidationError:
         raise InvalidChange from None
+    if fields.name != current.name and len(fields.name) > MAX_LIST_NAME:
+        raise InvalidChange
     if fields.list_type != current.list_type:
         check_type_change(db, list_id, fields.list_type)
     if current.list_type == "whitelist" and current.enabled and not fields.enabled:

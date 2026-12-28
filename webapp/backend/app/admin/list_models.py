@@ -33,6 +33,7 @@ def check_url(value: str) -> str:
 
 
 Name = Annotated[str, AfterValidator(normalize_name)]
+MAX_LIST_NAME = 255
 SourceUrl = Annotated[str, AfterValidator(check_url)]
 ListType = Literal["blacklist", "whitelist"]
 SourceType = Literal["local", "remote"]
@@ -53,6 +54,11 @@ class ListFields(BaseModel):
         if (self.source_type == "local") != (self.source_url is None):
             raise ValueError("Provenance incohérente")
         return self
+
+
+class ListCreate(ListFields):
+    # La limite porte sur la saisie normalisée, pas sur les données historiques.
+    name: Annotated[Name, Field(max_length=MAX_LIST_NAME)]
 
 
 @with_config(STRICT)

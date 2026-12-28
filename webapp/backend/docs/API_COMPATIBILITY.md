@@ -45,9 +45,11 @@ En phase 4B, `toDashboard` et `readPage` ont accepté sous Node les réponses HT
 
 La recette manuelle du portail avec la VM Debian a confirmé les statistiques publiques, la session, le tableau de bord et les journaux.
 
-En phase 6A, les méthodes de `HttpAdminListsService`, `readList`, `readLists` et `remoteUrl` ont été exercées sous Node avec un adaptateur HTTP vers l’API jetable. Le formulaire complet, l’interrupteur et la suppression sont compatibles à ce niveau. L’essai des listes dans le portail reste prévu en 6C.
+En phase 6A, les méthodes de `HttpAdminListsService`, `readList`, `readLists` et `remoteUrl` ont été exercées sous Node avec un adaptateur HTTP vers l’API jetable. Le formulaire complet, l’interrupteur et la suppression sont compatibles à ce niveau. L’essai des listes dans le portail reste prévu en 6C.2.
 
 En phase 6B, les méthodes `getDomains`, `addDomain` et `removeDomain` et les fonctions `normalizeDomain` et `readDomainPage` ont été testées sous Node avec le même type d’adaptateur vers Uvicorn. Les essais incluent la saisie Unicode, la recherche et les pages de 10, 1 et 0 entrée. La recette en navigateur reste à faire.
+
+Depuis 6C.1, la création et le renommage sont limités côté backend à 255 points de code après normalisation (`422`). L’alignement Angular reste à convenir. Le [contrôle de la dernière whitelist](DECISIONS.md#gestion-des-listes) peut produire `409` lors d’une désactivation, d’une suppression de liste ou du retrait d’un domaine.
 
 ## Contrôles historiques sur `5adec12`
 

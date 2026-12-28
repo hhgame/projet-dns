@@ -4,12 +4,23 @@ import psycopg
 import pytest
 from pydantic import ValidationError
 
-from app.admin.list_models import DnsList, ListFields
+from app.admin.list_models import DnsList, ListCreate, ListFields
 from app.auth.dependencies import get_current_admin
 
 PATH = "/api/admin/lists"
 FIELDS = dict(name="Campus", list_type="blacklist", source_type="local", source_url=None, enabled=True)
 ITEM = dict(**FIELDS, id=1, domain_count=0)
+
+
+def test_name_limit_after_trimming(admin):
+    name = "é" * 254 + "😀"
+    fields = ListCreate.model_validate({**FIELDS, "name": "\ufeff  " + name + " \t"})
+    assert fields.name == name
+    response = admin.post(PATH, json={**FIELDS, "name": name + "a"})
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Paramètres invalides."}
+    admin.app.state.pool.connection.assert_not_called()
+    assert DnsList.model_validate({**ITEM, "name": name + "a"}).name == name + "a"
 
 
 @pytest.mark.parametrize("method,path,body", [

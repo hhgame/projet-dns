@@ -16,7 +16,7 @@ from ..auth.models import AuthError
 from . import domains, lists
 from .dashboard import read_dashboard
 from .domain_models import DomainInput, DomainPage, DomainQuery
-from .list_models import DnsList, ListChange, ListFields
+from .list_models import DnsList, ListChange, ListCreate
 from .logs import read_logs
 from .schema import AdminStats, LogsPage, LogsQuery
 
@@ -120,7 +120,7 @@ def get_lists(request: Request) -> list[DnsList]:
 
 
 @router.post("/lists", status_code=201, summary="Créer une liste vide", responses=CONFLICT)
-def post_list(request: Request, fields: ListFields) -> DnsList:
+def post_list(request: Request, fields: ListCreate) -> DnsList:
     if request.query_params:
         raise invalid_parameters()
     with list_transaction(request) as connection:

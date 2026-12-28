@@ -94,7 +94,11 @@ Les quatre opérations exigent une session Bearer de rôle `ADMIN` et renvoient 
 
 Le formulaire de création exige `name`, `list_type` (`blacklist` ou `whitelist`), `source_type`, `source_url` et `enabled` (booléen). Une source `local` exige `null`, une source `remote` une URL HTTP(S) absolue sans identifiants. Aucun téléchargement. Les réponses ajoutent `id` et `domain_count`.
 
+À la création ou au renommage, le nom doit contenir de 1 à 255 points de code Unicode après retrait des espaces externes. Le dépassement renvoie `422`. Une liste historique plus longue reste consultable et modifiable tant que son nom est conservé ou remplacé par un nom valide.
+
 Un PATCH peut envoyer le formulaire ou uniquement les champs modifiés, par exemple `{"enabled":false}`. Pour revenir à une provenance locale, envoyer `{"source_type":"local","source_url":null}`. Une liste absente donne `404`, un doublon ou un [conflit de configuration](docs/DECISIONS.md#gestion-des-listes) donne `409` et une saisie invalide donne `422`.
+
+La désactivation, la suppression d’une whitelist ou le retrait de son dernier domaine renvoie `409` si un groupe par défaut ou affecté à un client perdrait sa dernière whitelist active et non vide. Prévoir une autre whitelist utilisable avant le retrait.
 
 ## Domaines d’une liste
 

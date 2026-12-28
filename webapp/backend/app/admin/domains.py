@@ -5,7 +5,7 @@ from psycopg.rows import dict_row
 
 from .domain_models import DomainPage, DomainQuery
 from .list_models import DnsList
-from .lists import ListNotFound, lock_list, protect_last_whitelist
+from .lists import ListConflict, ListNotFound, lock_list, protect_last_whitelist
 
 
 class DomainNotFound(Exception):
@@ -43,7 +43,12 @@ def updated_list(db: Connection, list_id: int) -> DnsList:
 
 def add_domain(db: Connection, list_id: int, domain: str) -> DnsList:
     lock_list(db, list_id)
-    db.execute("INSERT INTO domains (list_id, domain) VALUES (%s, %s)", (list_id, domain))
+    inserted = db.execute("""
+        INSERT INTO domains (list_id, domain) VALUES (%s, %s)
+        ON CONFLICT (list_id, domain) DO NOTHING
+    """, (list_id, domain))
+    if inserted.rowcount == 0:
+        raise ListConflict
     return updated_list(db, list_id)
 
 
