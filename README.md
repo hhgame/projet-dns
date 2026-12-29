@@ -14,6 +14,63 @@ Le guide d'integration pour les equipes backend/frontend et le schema de la base
 
 Le service `db-migrate` applique les migrations SQL et cree les roles applicatifs avant le demarrage du proxy. Un etat `Exited (0)` pour ce service ponctuel est normal.
 
+## Acceder au frontend depuis Windows
+
+Le Compose principal demarre la pile DNS et PostgreSQL, mais ne demarre pas encore Angular, FastAPI en production ou Nginx. Pour tester l'interface en mode integration, le frontend tourne sur le PC Windows et un tunnel SSH securise transmet ses appels API au backend de la VM. Le backend FastAPI doit deja tourner sur la VM.
+
+### Preparer le backend sur la VM
+
+Depuis la racine du depot sur Debian, verifier que PostgreSQL est demarre et que les migrations ont reussi :
+
+```bash
+cd /opt/projet-dns
+docker compose ps -a
+docker compose run --rm db-migrate
+```
+
+Le fichier `.env` doit contenir cinq mots de passe SQL renseignes et distincts. Ne pas continuer si `db-migrate` echoue. Demarrer ensuite FastAPI avec le Compose de developpement :
+
+```bash
+docker compose -f docker-compose.yml -f webapp/backend/compose.dev.yml config --quiet
+docker compose -f docker-compose.yml -f webapp/backend/compose.dev.yml up --build -d --no-deps backend
+curl -i http://127.0.0.1:8000/api/health/ready
+```
+
+La sonde `ready` doit repondre `200`. Si aucun compte administrateur n'a encore ete cree, en creer un interactivement :
+
+```bash
+docker compose -f docker-compose.yml -f webapp/backend/compose.dev.yml run --rm --build --no-deps admin-cli --username operateur
+```
+
+Choisir un nom d'utilisateur a la place de `operateur`, puis saisir le mot de passe demande par la CLI. Le backend de developpement ecoute sur `127.0.0.1:8000` de la VM ; ne pas publier ce port sur le reseau.
+
+### Lancer le tunnel et Angular sur Windows
+
+Pre-requis : Windows OpenSSH (`ssh.exe`), Node.js/npm et un acces SSH a la VM. Depuis PowerShell, a la racine du depot :
+
+```powershell
+.\scripts\start-frontend.ps1
+```
+
+Le script utilise par defaut `dev@192.168.199.128`, ouvre un tunnel entre `127.0.0.1:18000` sur le PC et `127.0.0.1:8000` sur la VM, attend que l'API reponde `ready`, puis lance Angular avec la configuration `integration`. Il demande le mot de passe SSH si necessaire. Si `webapp/frontend/node_modules` n'existe pas, le script execute d'abord `npm ci`.
+
+Ouvrir **http://localhost:4200** dans le navigateur du PC qui execute le script. Garder la fenetre PowerShell ouverte pendant le test ; `Ctrl+C` arrete Angular et ferme le tunnel cree par le script. Pour une autre adresse ou un autre compte SSH, passer les parametres :
+
+```powershell
+.\scripts\start-frontend.ps1 -VmHost 192.168.199.128 -SshUser dev
+```
+
+Le script ne demarre pas Docker ni FastAPI sur la VM ; cette preparation est a faire une fois avant le test. Il ne modifie pas `proxy.integration.json` : il cree une configuration proxy temporaire adaptee au port local `18000`.
+
+### Parcours de test et limites actuelles
+
+- Tester la connexion, `/stats`, `/admin/dashboard`, `/admin/logs` et la lecture/modification des listes et domaines avec l'API reelle.
+- L'aperçu d'import est disponible, mais sa confirmation cote API ne l'est pas encore.
+- `/me`, `/admin/exceptions`, `/admin/groups` et `/admin/clients` appellent des routes FastAPI encore absentes ; ces ecrans ne sont donc pas raccordes en mode integration.
+- Le mode `demo` utilise des donnees simulees et ne teste pas le backend.
+
+Voir le detail des correspondances et des routes manquantes dans [connexion API-FRONT.md](./connexion%20API-FRONT.md) et les commandes backend dans [webapp/backend/README.md](./webapp/backend/README.md).
+
 ## Architecture et acces reseau
 
 - Les clients DNS accedent au proxy sur le port 53 UDP/TCP.
