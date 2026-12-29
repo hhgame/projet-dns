@@ -1,0 +1,153 @@
+<dialog
+  #modal
+  class="surface"
+  aria-labelledby="import-title"
+  (cancel)="$event.preventDefault(); cancel()"
+>
+  <header>
+    <h2 id="import-title">
+      {{ confirming() ? 'Remplacer les domaines ?' : 'Importer un fichier' }}
+    </h2>
+    <button
+      class="icon-button"
+      type="button"
+      aria-label="Fermer"
+      [disabled]="saving()"
+      (click)="cancel()"
+    >
+      <app-icon name="close" />
+    </button>
+  </header>
+  <div class="content">
+    @if (confirming()) {
+      <div role="alert">
+        <p>
+          La liste « {{ list().name }} » contient <strong>{{ count(list().domain_count) }}</strong>
+          {{ list().domain_count === 1 ? 'domaine' : 'domaines' }}. Son contenu sera remplacé par
+          celui du fichier « {{ file?.name }} » (<strong>{{
+            count(preview()!.valid_count)
+          }}</strong>
+          {{ preview()!.valid_count === 1 ? 'domaine' : 'domaines' }}). Cette opération est
+          irréversible.
+        </p>
+        <p>
+          La liste sera activée, définie comme locale et associée au groupe « {{ group()?.name }} ».
+          Ses autres associations seront conservées.
+        </p>
+        @if (list().source_type === 'remote') {
+          <p>Son URL distante sera supprimée.</p>
+        }
+      </div>
+    } @else {
+      <p class="target">
+        {{ list().name }} · {{ list().list_type === 'blacklist' ? 'Blacklist' : 'Whitelist' }}
+      </p>
+      <label for="import-file">Fichier texte UTF-8</label>
+      <p class="hint" id="file-help">
+        Un domaine par ligne ou format hosts, par exemple <code>0.0.0.0 ads.example</code>. Les
+        commentaires après # sont ignorés.
+      </p>
+      @if (!demo) {
+        <p class="hint">
+          Dès la sélection, le fichier est envoyé au serveur pour analyse, sans modifier la liste.
+        </p>
+      }
+      <input
+        #picker
+        id="import-file"
+        type="file"
+        hidden
+        aria-describedby="file-help"
+        class="picker"
+        (change)="analyze(picker.files?.[0]); picker.value = ''"
+      />
+      <div class="file">
+        <button type="button" class="action" aria-describedby="file-help" (click)="picker.click()">
+          {{ file ? 'Changer de fichier' : 'Choisir un fichier' }}
+        </button>
+        <span>{{ file?.name ?? 'Aucun fichier sélectionné' }}</span>
+      </div>
+      @if (loading()) {
+        <p role="status">Analyse du fichier…</p>
+      }
+      @if (error()) {
+        <p role="alert" class="issue">{{ error() }}</p>
+      }
+      @if (preview(); as data) {
+        <div class="summary" role="status">
+          <span
+            ><b>{{ count(data.valid_count) }}</b>
+            {{ data.valid_count === 1 ? 'domaine unique' : 'domaines uniques' }}</span
+          >
+          <span
+            ><b>{{ count(data.duplicate_count) }}</b>
+            {{ data.duplicate_count === 1 ? 'doublon' : 'doublons' }}</span
+          >
+          <span [class.issue]="data.error_count"
+            ><b>{{ count(data.error_count) }}</b>
+            {{ data.error_count === 1 ? 'erreur' : 'erreurs' }}</span
+          >
+        </div>
+        @if (data.error_count) {
+          <div class="issue" role="alert">
+            <p>Corrigez le fichier avant de l’importer.</p>
+            <ul>
+              @for (issue of data.errors; track $index) {
+                <li>
+                  {{
+                    issue.code === 'invalid_encoding'
+                      ? 'Encodage invalide. Enregistrez le fichier en UTF-8.'
+                      : 'Ligne ' + issue.line + ' — nom de domaine invalide.'
+                  }}
+                </li>
+              }
+            </ul>
+            @if (data.error_count > data.errors.length) {
+              <p>Seules les premières erreurs sont affichées.</p>
+            }
+          </div>
+        } @else if (!data.valid_count) {
+          <p role="alert" class="issue">Aucun domaine trouvé. La liste reste inchangée.</p>
+        }
+        @if (data.sample.length) {
+          <h3>Aperçu des domaines normalisés</h3>
+          <ul class="sample">
+            @for (domain of data.sample; track $index) {
+              <li>{{ domain }}</li>
+            }
+          </ul>
+        }
+        @if (data.valid_count && !data.error_count) {
+          @if (data.groups.length) {
+            <label for="import-group">Groupe compatible</label>
+            <select id="import-group" #groups (change)="selectedGroup.set(+groups.value)">
+              <option value="0">Choisir un groupe</option>
+              @for (item of data.groups; track item.id) {
+                <option [value]="item.id" [selected]="item.id === selectedGroup()">
+                  {{ item.name }}
+                </option>
+              }
+            </select>
+          } @else {
+            <p class="issue" role="alert">Aucun groupe compatible avec cette liste.</p>
+          }
+        }
+      }
+    }
+  </div>
+  <footer>
+    @if (confirming()) {
+      <button type="button" class="action" [disabled]="saving()" (click)="confirming.set(false)">
+        Retour
+      </button>
+      <button type="button" class="primary danger" [disabled]="!ready()" (click)="replace()">
+        {{ saving() ? 'Import en cours…' : 'Remplacer les domaines' }}
+      </button>
+    } @else {
+      <button type="button" class="action" (click)="cancel()">Annuler</button>
+      <button type="button" class="primary" [disabled]="!ready()" (click)="confirming.set(true)">
+        Continuer
+      </button>
+    }
+  </footer>
+</dialog>

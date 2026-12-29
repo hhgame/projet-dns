@@ -1,0 +1,118 @@
+@let mode = state().kind;
+@let deleting = mode === 'delete';
+@let current = state().item;
+<dialog
+  #modal
+  class="surface"
+  aria-labelledby="dialog-title"
+  [attr.aria-describedby]="deleting ? 'delete-info' : null"
+  (cancel)="$event.preventDefault(); cancel()"
+>
+  <header>
+    <h2 id="dialog-title">
+      {{
+        deleting
+          ? 'Supprimer le client ?'
+          : mode === 'create'
+            ? 'Nouveau client'
+            : 'Modifier le client'
+      }}
+    </h2>
+    <button
+      class="icon-button"
+      type="button"
+      aria-label="Fermer"
+      [disabled]="busy()"
+      (click)="cancel()"
+    >
+      <app-icon name="close" />
+    </button>
+  </header>
+  @if (deleting && current) {
+    <p id="delete-info">
+      La fiche
+      @if (current.name) {
+        de <strong>{{ current.name }}</strong>
+      }
+      pour <strong>{{ current.ip_address }}</strong> sera définitivement supprimée. Cette adresse
+      utilisera le groupe par défaut <strong>{{ fallback?.name }}</strong> tant qu’elle restera sans
+      fiche. Les journaux seront conservés.
+    </p>
+  } @else {
+    <form [formGroup]="form" id="client-form" (ngSubmit)="submit()" autocomplete="off">
+      <fieldset [disabled]="busy()">
+        <div>
+          <label for="client-name">Nom du client (facultatif)</label>
+          <input id="client-name" formControlName="name" type="text" autofocus />
+        </div>
+        <div>
+          <label for="client-ip">Adresse IP</label>
+          <input
+            id="client-ip"
+            formControlName="ip_address"
+            type="text"
+            required
+            spellcheck="false"
+            autocapitalize="none"
+            placeholder="IPv4 ou IPv6"
+            (input)="ipError.set('')"
+            [attr.aria-invalid]="!!ipError()"
+            [attr.aria-describedby]="ipError() ? 'ip-error' : 'ip-hint'"
+          />
+          @if (ipError()) {
+            <p role="alert" id="ip-error">{{ ipError() }}</p>
+          } @else {
+            <p id="ip-hint" class="hint">Une adresse unique, sans masque de réseau ni port.</p>
+          }
+        </div>
+        <div>
+          <label for="client-group">Groupe associé</label>
+          <select
+            id="client-group"
+            formControlName="group_id"
+            required
+            (change)="groupError.set('')"
+            [attr.aria-invalid]="!!groupError()"
+            [attr.aria-describedby]="groupError() ? 'group-error' : 'group-hint'"
+          >
+            @for (group of groups(); track group.id) {
+              <option [value]="group.id">
+                {{ group.name }} · {{ group.mode === 'blacklist' ? 'Blacklist' : 'Whitelist'
+                }}{{ group.is_default ? ' (par défaut)' : '' }}
+              </option>
+            }
+          </select>
+          @if (groupError()) {
+            <p role="alert" id="group-error">{{ groupError() }}</p>
+          }
+          <p id="group-hint" class="hint">
+            Le client restera associé au groupe choisi, même si le groupe par défaut change.
+          </p>
+        </div>
+      </fieldset>
+    </form>
+  }
+  @if (error()) {
+    <p role="alert" class="error">{{ error() }}</p>
+  }
+  <footer>
+    <button
+      type="button"
+      class="cancel"
+      [attr.autofocus]="deleting ? '' : null"
+      [disabled]="busy()"
+      (click)="cancel()"
+    >
+      Annuler
+    </button>
+    @if (deleting) {
+      <button type="button" class="primary danger" [disabled]="busy()" (click)="confirmed.emit()">
+        {{ busy() ? 'Suppression…' : 'Supprimer' }}
+      </button>
+    } @else {
+      <button type="submit" form="client-form" class="primary" [disabled]="busy()">
+        {{ busy() ? 'Enregistrement…' : mode === 'create' ? 'Ajouter le client' : 'Enregistrer' }}
+      </button>
+    }
+  </footer>
+</dialog>

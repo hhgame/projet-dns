@@ -1,0 +1,182 @@
+<header>
+  <div>
+    <h1>Exceptions</h1>
+    <p class="meta">
+      @if (demo) {
+        <span>Démonstration</span>
+      }
+      @if (!loading() && !loadError()) {
+        <span role="status"
+          >{{ visible().length }} {{ visible().length === 1 ? 'exception' : 'exceptions' }} sur
+          {{ items().length }}</span
+        >
+      }
+    </p>
+  </div>
+  <div class="actions">
+    <button
+      class="icon-button"
+      type="button"
+      aria-label="Thème sombre"
+      [attr.aria-pressed]="dark()"
+      (click)="dark.set(!dark())"
+      [title]="dark() ? 'Passer au thème clair' : 'Passer au thème sombre'"
+    >
+      <app-icon [name]="dark() ? 'sun' : 'moon'" />
+    </button>
+    <button
+      class="icon-button"
+      type="button"
+      title="Actualiser les exceptions"
+      aria-label="Actualiser les exceptions"
+      [disabled]="loading() || saving()"
+      (click)="load()"
+    >
+      <app-icon name="refresh" />
+    </button>
+    <button
+      class="primary"
+      type="button"
+      [disabled]="loading() || saving() || !!loadError()"
+      (click)="show({ kind: 'create', item: null })"
+    >
+      <app-icon name="plus" />Nouvelle exception
+    </button>
+  </div>
+</header>
+<p class="explanation">
+  <app-icon name="info" /><span
+    >Une exception globale s’applique à toutes les blacklists. Si elle vise une seule blacklist, une
+    autre peut toujours bloquer le domaine.</span
+  >
+</p>
+@if (notice()) {
+  <p role="status" class="notice"><app-icon name="allowed" />{{ notice() }}</p>
+}
+<section class="surface" aria-label="Exceptions de filtrage">
+  @if (loading()) {
+    <p class="message" role="status">Chargement des exceptions…</p>
+  } @else if (loadError()) {
+    <div class="message" role="alert">
+      <span>{{ loadError() }}</span><button type="button" class="action" (click)="load()">
+        Réessayer
+      </button>
+    </div>
+  } @else if (!items().length) {
+    <p class="message" role="status">Aucune exception pour le moment.</p>
+  } @else {
+    <div class="filters" role="search" aria-label="Filtrer les exceptions">
+      <label class="search">
+        <app-icon name="magnify" />
+        <input
+          type="search"
+          #search
+          placeholder="Domaine ou blacklist"
+          aria-label="Rechercher un domaine ou une blacklist"
+          spellcheck="false"
+          autocomplete="off"
+          [value]="term()"
+          (input)="term.set(search.value)"
+        />
+      </label>
+      <select
+        #scopeFilter
+        aria-label="Filtrer par portée"
+        [value]="scope()"
+        (change)="scope.set(scopeFilter.value); listFilter.set('')"
+      >
+        <option value="">Toutes les portées</option>
+        <option value="global">Globales</option>
+        <option value="specific">Spécifiques</option>
+      </select>
+      <select
+        #list
+        aria-label="Filtrer par blacklist"
+        [disabled]="scope() === 'global' || !blacklists().length"
+        (change)="listFilter.set(list.value)"
+      >
+        <option value="" [selected]="!listFilter()">Toutes les blacklists</option>
+        @for (item of blacklists(); track item.id) {
+          <option [value]="item.id" [selected]="listFilter() === item.id.toString()">
+            {{ item.name }}
+          </option>
+        }
+      </select>
+      <button class="action" type="button" (click)="reset()">
+        <app-icon name="reset" />Réinitialiser
+      </button>
+    </div>
+    @if (visible().length) {
+      <table aria-label="Exceptions de blacklist">
+        <thead>
+          <tr>
+            <th scope="col">Domaine</th>
+            <th scope="col">Portée</th>
+            <th scope="col">Blacklist</th>
+            <th scope="col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of visible(); track item.id) {
+            @let global = item.list_id === null;
+            @let blacklist = item.list_id === null ? undefined : byId().get(item.list_id);
+            @let target =
+              global
+                ? 'Toutes les blacklists'
+                : (blacklist?.name ?? 'Liste indisponible n° ' + item.list_id);
+            <tr>
+              <th scope="row">{{ item.domain }}</th>
+              <td class="scope">
+                <span [class.global]="global"
+                  ><app-icon [name]="global ? 'globe' : 'lists'" />{{
+                    global ? 'Globale' : 'Spécifique'
+                  }}</span
+                >
+              </td>
+              <td class="target">
+                {{ target }}
+                @if (blacklist && !blacklist.enabled) {
+                  <span> (inactive)</span>
+                }
+              </td>
+              <td class="tools">
+                <button
+                  type="button"
+                  class="icon-button edit"
+                  title="Modifier l’exception"
+                  [attr.aria-label]="'Modifier l’exception pour ' + item.domain + ' — ' + target"
+                  (click)="show({ kind: 'edit', item })"
+                >
+                  <app-icon name="edit" />
+                </button>
+                <button
+                  type="button"
+                  class="icon-button delete"
+                  title="Supprimer l’exception"
+                  [attr.aria-label]="'Supprimer l’exception pour ' + item.domain + ' — ' + target"
+                  (click)="show({ kind: 'delete', item })"
+                >
+                  <app-icon name="trash" />
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    } @else {
+      <p class="message" role="status">Aucune exception ne correspond aux filtres.</p>
+    }
+  }
+</section>
+@if (dialog(); as state) {
+  <app-exception-dialog
+    [state]="state"
+    [blacklists]="blacklists()"
+    [exceptions]="items()"
+    [busy]="saving()"
+    [error]="actionError()"
+    (saved)="save($event)"
+    (dismissed)="show(null)"
+    (confirmed)="remove()"
+  />
+}

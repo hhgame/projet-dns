@@ -1,0 +1,195 @@
+<button class="action back" type="button" [disabled]="saving()" (click)="back.emit()">
+  <app-icon name="back" />Retour aux listes
+</button>
+<header>
+  <div>
+    <h1 tabindex="-1">{{ list().name }}</h1>
+    <p class="meta">
+      @if (demo) {
+        <span>Démonstration</span>
+      }
+      <span>{{ list().list_type === 'blacklist' ? 'Blacklist' : 'Whitelist' }}</span>
+      <span
+        >{{ count(list().domain_count) }}
+        {{ list().domain_count === 1 ? 'domaine' : 'domaines' }}</span
+      >
+    </p>
+  </div>
+  <div class="actions">
+    <button
+      class="icon-button"
+      type="button"
+      aria-label="Thème sombre"
+      [attr.aria-pressed]="dark()"
+      (click)="dark.set(!dark())"
+      [title]="dark() ? 'Passer au thème clair' : 'Passer au thème sombre'"
+    >
+      <app-icon [name]="dark() ? 'sun' : 'moon'" />
+    </button>
+    <button
+      class="primary import"
+      type="button"
+      [disabled]="busy() || readError()"
+      (click)="removing.set(null); importing.set(true)"
+    >
+      <app-icon name="upload" />Importer un fichier
+    </button>
+  </div>
+</header>
+
+<form class="surface" (submit)="$event.preventDefault(); add()" autocomplete="off">
+  <label for="new-domain">Ajouter un domaine</label>
+  <div class="actions">
+    <input
+      id="new-domain"
+      #name
+      placeholder="exemple.org"
+      type="text"
+      spellcheck="false"
+      autocapitalize="none"
+      [readOnly]="saving()"
+      [value]="entry()"
+      (input)="entry.set(name.value); inputError.set(''); removing.set(null)"
+      [attr.aria-invalid]="!!inputError()"
+      [attr.aria-describedby]="inputError() ? 'domain-error' : null"
+    />
+    <button type="submit" class="primary" [disabled]="busy() || readError()">
+      <app-icon name="plus" />Ajouter
+    </button>
+  </div>
+  @if (inputError()) {
+    <p id="domain-error" role="alert">{{ inputError() }}</p>
+  }
+</form>
+
+@if (message()) {
+  <p class="notice" role="status"><app-icon name="allowed" />{{ message() }}</p>
+}
+@if (error()) {
+  <p class="notice" role="alert">
+    {{ error() }} <button class="action" type="button" (click)="retry()">Actualiser</button>
+  </p>
+}
+
+<section class="surface" aria-labelledby="domains-heading">
+  <div class="heading">
+    <h2 id="domains-heading">Domaines</h2>
+    <div class="actions">
+      <label class="search">
+        <app-icon name="magnify" />
+        <input
+          type="search"
+          #query
+          aria-label="Rechercher un domaine"
+          placeholder="Rechercher…"
+          autocomplete="off"
+          spellcheck="false"
+          [readOnly]="saving()"
+          [value]="search()"
+          (input)="filter(query.value)"
+        />
+      </label>
+      <button
+        class="icon-button"
+        type="button"
+        aria-label="Actualiser les domaines"
+        title="Actualiser les domaines"
+        [disabled]="busy()"
+        (click)="retry()"
+      >
+        <app-icon name="refresh" />
+      </button>
+    </div>
+  </div>
+  @if (loading() && !result()?.total) {
+    <p class="empty" role="status">Chargement des domaines…</p>
+  } @else if (result(); as data) {
+    @if (data.total) {
+      <ul [attr.aria-busy]="busy()">
+        @for (row of data.items; track row.id) {
+          <li (keydown.escape)="removing.set(null)">
+            <span>{{ row.domain }}</span>
+            @if (removing()?.id === row.id) {
+              <div class="actions">
+                <button
+                  class="action"
+                  type="button"
+                  [disabled]="saving()"
+                  (click)="removing.set(null)"
+                >
+                  Annuler
+                </button>
+                <button
+                  class="action danger"
+                  type="button"
+                  [disabled]="saving()"
+                  (click)="remove()"
+                >
+                  Confirmer le retrait
+                </button>
+              </div>
+            } @else {
+              <button
+                class="icon-button trash"
+                type="button"
+                [attr.aria-label]="'Retirer ' + row.domain"
+                title="Retirer ce domaine"
+                [disabled]="busy()"
+                (click)="removing.set(row); message.set(''); inputError.set('')"
+              >
+                <app-icon name="trash" />
+              </button>
+            }
+          </li>
+        }
+      </ul>
+      <nav aria-label="Pagination des domaines">
+        <span role="status">
+          @if (loading()) {
+            Chargement…
+          } @else {
+            {{ count(data.total) }} {{ data.total === 1 ? 'résultat' : 'résultats' }}
+          }
+        </span>
+        <div class="actions">
+          <button
+            type="button"
+            class="icon-button"
+            aria-label="Page précédente"
+            [disabled]="page() === 1 || busy()"
+            (click)="goTo(page() - 1)"
+          >
+            <app-icon name="back" />
+          </button>
+          <span>Page {{ count(page()) }} sur {{ count(pages()) }}</span>
+          <button
+            type="button"
+            class="icon-button"
+            aria-label="Page suivante"
+            [disabled]="page() === pages() || busy()"
+            (click)="goTo(page() + 1)"
+          >
+            <app-icon name="arrow" />
+          </button>
+        </div>
+      </nav>
+    } @else {
+      <div class="empty" role="status">
+        @if (search().trim()) {
+          <p>Aucun domaine ne correspond à la recherche.</p>
+          <button type="button" class="action" (click)="filter('')">Effacer la recherche</button>
+        } @else {
+          <p>Cette liste ne contient aucun domaine.</p>
+        }
+      </div>
+    }
+  }
+</section>
+@if (importing()) {
+  <app-domain-import
+    [list]="list()"
+    (dismissed)="importing.set(false)"
+    (imported)="imported($event)"
+    (denied)="denied.emit($event)"
+  />
+}

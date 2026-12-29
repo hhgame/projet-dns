@@ -1,0 +1,152 @@
+.explanation,
+.group span {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.explanation,
+.muted,
+.tools {
+  color: var(--muted);
+  font-weight: 400;
+}
+.explanation {
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.explanation app-icon,
+.group app-icon {
+  color: var(--accent);
+  font-size: 1.125rem;
+  margin-top: 0.125rem;
+}
+.filters {
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem) auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+  font-size: 0.9rem;
+}
+td,
+th {
+  padding: 0.6rem 0.75rem;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+th {
+  font-weight: 600;
+  color: var(--heading);
+}
+th:first-child {
+  padding-left: var(--pad);
+  width: 29%;
+}
+thead th {
+  background: var(--section);
+  padding-block: 0.875rem;
+}
+thead th:nth-child(2) {
+  width: 33%;
+}
+thead th:last-child,
+.tools {
+  width: 8.5rem;
+  text-align: right;
+  padding-right: var(--pad);
+}
+thead th:last-child {
+  padding-right: calc(var(--pad) + 1.125rem);
+}
+tbody tr:hover {
+  background: color-mix(in srgb, var(--section) 35%, transparent);
+}
+.address code {
+  font:
+    0.875rem/1.5 ui-monospace,
+    Consolas,
+    monospace;
+}
+.edit:hover {
+  color: var(--accent);
+}
+.delete:hover {
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 10%, transparent);
+}
+@media (max-width: 64rem) {
+  .filters {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .filters .action {
+    grid-column: auto;
+  }
+  thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  table,
+  tbody {
+    display: block;
+  }
+  tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'name tools' 'ip tools' 'group tools';
+    align-items: center;
+    padding: 1rem var(--pad);
+    gap: 0.25rem 0.5rem;
+    border-top: 1px solid var(--line);
+  }
+  tbody th:first-child,
+  td,
+  .tools {
+    padding: 0;
+    border: 0;
+    width: auto;
+  }
+  tbody th {
+    grid-area: name;
+    font-size: 1rem;
+  }
+  .address {
+    grid-area: ip;
+  }
+  .group {
+    grid-area: group;
+    color: var(--muted);
+  }
+  .tools {
+    grid-area: tools;
+  }
+}
+@media (max-width: 30rem) {
+  tbody tr {
+    grid-template-areas: 'name name' 'ip ip' 'group tools';
+    padding-bottom: 0.5rem;
+  }
+  header .primary {
+    font-size: 0.875rem;
+    padding-inline: 0.625rem;
+  }
+}
+@media (max-width: 25rem) {
+  header .primary app-icon {
+    display: none;
+  }
+  header .actions {
+    gap: 0.4rem;
+  }
+  .filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .filters select {
+    font-size: 0.9rem;
+    padding-inline: 0.625rem;
+  }
+}

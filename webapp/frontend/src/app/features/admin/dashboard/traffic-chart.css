@@ -1,0 +1,159 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.heading,
+.legend,
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.heading {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.legend {
+  gap: 1rem;
+  font-size: 0.8125rem;
+}
+
+.legend span::before {
+  content: '';
+  width: 1.25rem;
+  border-top: 3px solid var(--accent);
+}
+.legend span + span::before {
+  border-top: 3px dashed var(--blocked);
+}
+
+.axes {
+  display: flex;
+  gap: 0.75rem;
+  flex: 1;
+  margin: 1.875rem 1rem 1.75rem 0;
+  font-size: 0.75rem;
+}
+
+.scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  margin-block: -0.5em;
+  line-height: 1;
+}
+
+.plot {
+  position: relative;
+  flex: 1;
+  min-height: 10.5rem;
+}
+
+svg,
+input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+line,
+polyline {
+  vector-effect: non-scaling-stroke;
+  fill: none;
+}
+line {
+  stroke: var(--line);
+  stroke-dasharray: 4 4;
+}
+polygon {
+  fill: var(--accent);
+  opacity: 0.09;
+}
+polyline {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+polyline.blocked {
+  stroke: var(--blocked);
+  stroke-width: 2;
+  stroke-dasharray: 6 3;
+}
+
+.time,
+.marker,
+.cursor,
+.tooltip {
+  position: absolute;
+}
+.time {
+  top: calc(100% + 0.625rem);
+  transform: translateX(-50%);
+}
+.marker {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--accent);
+}
+.marker.blocked {
+  background: var(--blocked);
+}
+.cursor {
+  height: 100%;
+  border-left: 1px solid var(--muted);
+}
+.tooltip {
+  top: 0.25rem;
+  min-width: 9.25rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 0.625rem;
+  box-shadow: var(--shadow-raised);
+  transform: translateX(0.375rem);
+}
+.tooltip.before {
+  transform: translateX(calc(-100% - 0.375rem));
+}
+.tooltip div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+input {
+  cursor: crosshair;
+  margin: 0;
+  opacity: 0;
+}
+.plot:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 0.25rem;
+}
+
+p {
+  margin-block: auto;
+  padding-block: 2rem;
+  text-align: center;
+}
+@media (max-width: 30rem) {
+  .time:nth-of-type(even):not(:last-of-type) {
+    display: none;
+  }
+  .tooltip,
+  .tooltip.before {
+    left: 50% !important;
+    transform: translateX(-50%);
+  }
+}

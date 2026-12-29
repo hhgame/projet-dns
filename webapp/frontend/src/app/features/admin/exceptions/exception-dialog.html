@@ -1,0 +1,121 @@
+@let mode = state().kind;
+@let deleting = mode === 'delete';
+<dialog
+  #modal
+  class="surface"
+  aria-labelledby="dialog-title"
+  [attr.aria-describedby]="deleting ? 'delete-info' : null"
+  (cancel)="$event.preventDefault(); cancel()"
+>
+  <header>
+    <h2 id="dialog-title">
+      {{
+        deleting
+          ? 'Supprimer l’exception ?'
+          : mode === 'create'
+            ? 'Nouvelle exception'
+            : 'Modifier l’exception'
+      }}
+    </h2>
+    <button
+      class="icon-button"
+      type="button"
+      aria-label="Fermer"
+      [disabled]="busy()"
+      (click)="cancel()"
+    >
+      <app-icon name="close" />
+    </button>
+  </header>
+  @if (deleting) {
+    <p id="delete-info">
+      L’exception pour <strong>{{ state().item!.domain }}</strong> sera supprimée de façon
+      définitive pour {{ target(state().item!.list_id) }}. Le domaine pourra de nouveau être bloqué.
+    </p>
+  } @else {
+    <form [formGroup]="form" id="exception-form" (ngSubmit)="submit()" autocomplete="off">
+      <fieldset [disabled]="busy()">
+        <div>
+          <label for="exception-domain">Domaine</label>
+          <input
+            id="exception-domain"
+            autofocus
+            required
+            formControlName="domain"
+            type="text"
+            spellcheck="false"
+            autocapitalize="none"
+            placeholder="exemple.org"
+            (input)="domainError.set('')"
+            [attr.aria-invalid]="!!domainError()"
+            [attr.aria-describedby]="domainError() ? 'domain-error' : 'domain-hint'"
+          />
+          @if (domainError()) {
+            <p role="alert" id="domain-error">{{ domainError() }}</p>
+          } @else {
+            <p class="hint" id="domain-hint">L’exception couvre aussi les sous-domaines.</p>
+          }
+        </div>
+        <div>
+          <label for="exception-scope">Portée</label>
+          <select
+            id="exception-scope"
+            formControlName="scope"
+            required
+            (change)="domainError.set(''); scopeError.set('')"
+            [attr.aria-invalid]="!!scopeError()"
+            [attr.aria-describedby]="scopeError() ? 'scope-error' : 'scope-hint'"
+          >
+            <option value="" disabled>Choisir une portée</option>
+            <option value="global">Globale — Toutes les blacklists</option>
+            @if (blacklists().length) {
+              <optgroup label="Blacklist spécifique">
+                @for (list of blacklists(); track list.id) {
+                  <option [value]="list.id">
+                    {{ list.name }}{{ list.enabled ? '' : ' (inactive)' }}
+                  </option>
+                }
+              </optgroup>
+            }
+          </select>
+          @if (scopeError()) {
+            <p role="alert" id="scope-error">{{ scopeError() }}</p>
+          }
+          <p id="scope-hint" class="hint">
+            @if (!blacklists().length) {
+              Aucune blacklist disponible. Seule la portée globale est possible.
+            } @else if (form.controls.scope.value === 'global') {
+              Cette exception s’applique à toutes les blacklists, sans effet sur les whitelists.
+            } @else {
+              Si vous choisissez une blacklist, une autre blacklist peut toujours bloquer ce
+              domaine.
+            }
+          </p>
+        </div>
+      </fieldset>
+    </form>
+  }
+  @if (error()) {
+    <p role="alert" class="error">{{ error() }}</p>
+  }
+  <footer>
+    <button
+      type="button"
+      class="cancel"
+      [attr.autofocus]="deleting ? '' : null"
+      [disabled]="busy()"
+      (click)="cancel()"
+    >
+      Annuler
+    </button>
+    @if (deleting) {
+      <button type="button" class="primary danger" [disabled]="busy()" (click)="confirmed.emit()">
+        {{ busy() ? 'Suppression…' : 'Supprimer' }}
+      </button>
+    } @else {
+      <button type="submit" form="exception-form" class="primary" [disabled]="busy()">
+        {{ busy() ? 'Enregistrement…' : mode === 'create' ? 'Créer l’exception' : 'Enregistrer' }}
+      </button>
+    }
+  </footer>
+</dialog>

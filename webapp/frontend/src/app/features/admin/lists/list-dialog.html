@@ -1,0 +1,128 @@
+@let mode = state().kind;
+@let deleting = mode === 'delete';
+<dialog
+  #modal
+  class="surface"
+  aria-labelledby="dialog-title"
+  [attr.aria-describedby]="deleting ? 'delete-info' : null"
+  (cancel)="$event.preventDefault(); cancel()"
+>
+  <header>
+    <h2 id="dialog-title">
+      {{
+        deleting
+          ? 'Supprimer la liste ?'
+          : mode === 'create'
+            ? 'Nouvelle liste'
+            : 'Modifier la liste'
+      }}
+    </h2>
+    <button
+      class="icon-button"
+      type="button"
+      aria-label="Fermer"
+      [disabled]="busy()"
+      (click)="cancel()"
+    >
+      <app-icon name="close" />
+    </button>
+  </header>
+
+  @if (deleting) {
+    <p id="delete-info">
+      La liste <strong>« {{ state().item?.name }} »</strong>, ses domaines, ses exceptions propres
+      et ses associations aux groupes seront supprimés définitivement.
+    </p>
+  } @else {
+    <form id="list-form" [formGroup]="form" (ngSubmit)="submit()" autocomplete="off">
+      <fieldset [disabled]="busy()">
+        <div>
+          <label for="list-name">Nom de la liste</label>
+          @let invalidName = fields.name.touched && fields.name.invalid;
+          <input
+            autofocus
+            id="list-name"
+            type="text"
+            formControlName="name"
+            required
+            [attr.aria-invalid]="invalidName"
+            [attr.aria-describedby]="invalidName ? 'name-error' : null"
+          />
+          @if (invalidName) {
+            <p role="alert" id="name-error">
+              {{
+                fields.name.hasError('duplicate')
+                  ? 'Ce nom de liste est déjà utilisé.'
+                  : 'Saisissez un nom de liste.'
+              }}
+            </p>
+          }
+        </div>
+        <div class="selects">
+          <div>
+            <label for="list-type">Type</label>
+            <select id="list-type" formControlName="list_type">
+              <option value="blacklist">Blacklist</option>
+              <option value="whitelist">Whitelist</option>
+            </select>
+          </div>
+          <div>
+            <label for="source-type">Provenance</label>
+            <select id="source-type" formControlName="source_type">
+              <option value="local">Locale</option>
+              <option value="remote">Distante</option>
+            </select>
+          </div>
+        </div>
+        @if (fields.source_type.value === 'remote') {
+          <div>
+            <label for="source-url">URL de la source</label>
+            @let invalidUrl = fields.source_url.touched && form.hasError('remoteUrl');
+            <input
+              id="source-url"
+              formControlName="source_url"
+              type="url"
+              aria-required="true"
+              spellcheck="false"
+              autocapitalize="none"
+              placeholder="https://"
+              [attr.aria-invalid]="invalidUrl"
+              [attr.aria-describedby]="invalidUrl ? 'url-error' : 'url-info'"
+            />
+            @if (invalidUrl) {
+              <p role="alert" id="url-error">
+                Saisissez une URL HTTP ou HTTPS valide, sans identifiant ni mot de passe.
+              </p>
+            } @else {
+              <p class="hint" id="url-info">L’URL est enregistrée sans télécharger de contenu.</p>
+            }
+          </div>
+        }
+        <label class="check"><input type="checkbox" formControlName="enabled" />Liste active</label>
+      </fieldset>
+    </form>
+  }
+  @if (error()) {
+    <p role="alert" class="error">{{ error() }}</p>
+  }
+  <footer>
+    <button
+      type="button"
+      class="cancel"
+      [attr.autofocus]="deleting ? '' : null"
+      [disabled]="busy()"
+      (click)="cancel()"
+    >
+      Annuler
+    </button>
+    @if (deleting) {
+      <button type="button" class="primary danger" [disabled]="busy()" (click)="confirmed.emit()">
+        {{ busy() ? 'Suppression…' : 'Supprimer' }}
+      </button>
+    } @else {
+      <button type="submit" class="primary" form="list-form" [disabled]="busy()">
+        {{ busy() ? 'Enregistrement…' : mode === 'create' ? 'Créer la liste' : 'Enregistrer' }}
+      </button>
+    }
+  </footer>
+</dialog>

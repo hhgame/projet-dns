@@ -1,0 +1,212 @@
+<header>
+  <div>
+    <h1>Journaux DNS</h1>
+    <p class="meta">
+      @if (demo) {
+        <span>Démonstration</span>
+      }
+      <span>Lecture seule</span>
+      @if (loading() && result()) {
+        <span>Actualisation…</span>
+      } @else if (updatedAt(); as time) {
+        <span>Actualisé à {{ time }}</span>
+      }
+    </p>
+  </div>
+  <div class="actions">
+    <button
+      class="icon-button"
+      type="button"
+      aria-label="Thème sombre"
+      [attr.aria-pressed]="dark()"
+      (click)="dark.set(!dark())"
+      [title]="dark() ? 'Passer au thème clair' : 'Passer au thème sombre'"
+    >
+      <app-icon [name]="dark() ? 'sun' : 'moon'" />
+    </button>
+    <button
+      class="primary"
+      type="button"
+      [disabled]="loading() || invalidPeriod()"
+      (click)="refresh()"
+    >
+      <app-icon name="refresh" /> {{ error() ? 'Réessayer' : 'Actualiser' }}
+    </button>
+  </div>
+</header>
+
+<form
+  [formGroup]="filters"
+  class="surface"
+  aria-labelledby="filters-title"
+  autocomplete="off"
+  (ngSubmit)="refresh()"
+>
+  <div class="heading">
+    <h2 id="filters-title">Filtres</h2>
+    <button type="button" class="action" (click)="reset()">
+      <app-icon name="reset" />Réinitialiser
+    </button>
+  </div>
+  <div class="fields">
+    <label
+      >Domaine
+      <input
+        type="search"
+        formControlName="domain"
+        placeholder="Rechercher…"
+        maxlength="253"
+        spellcheck="false"
+        autocapitalize="none"
+      />
+    </label>
+    <label
+      >IP du client
+      <input
+        type="search"
+        formControlName="ip"
+        placeholder="IP ou fragment"
+        maxlength="45"
+        spellcheck="false"
+        autocapitalize="none"
+      />
+    </label>
+    <label
+      >Groupe
+      <input
+        type="search"
+        formControlName="group_name"
+        placeholder="Tous les groupes"
+        spellcheck="false"
+        maxlength="128"
+      />
+    </label>
+    <label
+      >Décision
+      <select formControlName="action">
+        <option value="">Toutes</option>
+        <option value="ALLOWED">Autorisée</option>
+        <option value="BLOCKED">Bloquée</option>
+      </select>
+    </label>
+    <label
+      >Du
+      <input
+        type="date"
+        formControlName="from"
+        [attr.aria-invalid]="invalidPeriod()"
+        [attr.aria-describedby]="invalidPeriod() ? 'period-error' : null"
+      />
+    </label>
+    <label
+      >Au
+      <input
+        type="date"
+        formControlName="to"
+        [attr.aria-invalid]="invalidPeriod()"
+        [attr.aria-describedby]="invalidPeriod() ? 'period-error' : null"
+      />
+    </label>
+  </div>
+  @if (invalidPeriod()) {
+    <p role="alert" id="period-error">
+      Vérifiez les dates. La fin de la période ne peut pas précéder le début.
+    </p>
+  }
+</form>
+
+@if (!invalidPeriod()) {
+  <section #results class="surface results" aria-labelledby="results-title" tabindex="-1">
+    <div class="heading">
+      <h2 id="results-title">
+        @if (result(); as data) {
+          {{ count(data.total) }} {{ data.total === 1 ? 'requête' : 'requêtes' }}
+        } @else {
+          Requêtes DNS
+        }
+      </h2>
+      <div class="actions">
+        <button
+          type="button"
+          class="sort"
+          [disabled]="loading()"
+          (click)="sort()"
+          [attr.aria-label]="
+            order() === 'desc'
+              ? 'Plus récentes en premier, afficher les plus anciennes'
+              : 'Plus anciennes en premier, afficher les plus récentes'
+          "
+        >
+          <app-icon name="sort" [class.asc]="order() === 'asc'" />
+          {{ order() === 'desc' ? 'Plus récentes' : 'Plus anciennes' }}
+        </button>
+        <button
+          type="button"
+          class="export"
+          title="Exporter uniquement la page affichée"
+          aria-label="Exporter en CSV la page affichée"
+          [disabled]="loading() || !rows().length"
+          (click)="exportPage()"
+        >
+          <app-icon name="download" />Exporter en CSV
+        </button>
+      </div>
+    </div>
+
+    @if (exportError()) {
+      <p role="alert" class="message">Impossible de télécharger le fichier CSV.</p>
+    }
+    @if (error()) {
+      <p role="alert" class="message"><app-icon name="info" />{{ error() }}</p>
+    } @else if (loading() && !result()) {
+      <p role="status" class="message">Chargement des journaux DNS…</p>
+    } @else if (result(); as data) {
+      @if (rows().length) {
+        <app-logs-table [rows]="rows()" [order]="order()" [attr.aria-busy]="loading()" />
+        <nav aria-label="Pagination des journaux">
+          <span role="status">
+            @if (loading()) {
+              Chargement…
+            } @else {
+              {{ count(offset() + 1) }} à {{ count(offset() + rows().length) }} sur
+              {{ count(data.total) }}
+            }
+          </span>
+          <div class="actions">
+            <button
+              type="button"
+              class="icon-button"
+              aria-label="Page précédente"
+              [disabled]="loading() || page() === 1"
+              (click)="goTo(page() - 1, results)"
+            >
+              <app-icon name="back" />
+            </button>
+            <span>Page {{ count(page()) }} sur {{ count(pages()) }}</span>
+            <button
+              type="button"
+              class="icon-button"
+              aria-label="Page suivante"
+              [disabled]="loading() || page() === pages()"
+              (click)="goTo(page() + 1, results)"
+            >
+              <app-icon name="arrow" />
+            </button>
+          </div>
+        </nav>
+      } @else {
+        <p role="status" class="message">
+          @if (loading()) {
+            Chargement…
+          } @else {
+            {{
+              filtered()
+                ? 'Aucune requête ne correspond à ces filtres.'
+                : 'Aucune requête DNS enregistrée pour le moment.'
+            }}
+          }
+        </p>
+      }
+    }
+  </section>
+}

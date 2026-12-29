@@ -1,0 +1,83 @@
+<div class="toolbar">
+  <h1>Mon activité</h1>
+  <div class="meta">
+    @if (demo) {
+      <span class="demo">Démonstration</span>
+    }
+    <span role="status">
+      @if (loading() && activity()) {
+        Actualisation en cours…
+      } @else if (updatedAt(); as time) {
+        Actualisée à {{ time }}
+      }
+    </span>
+  </div>
+  <button type="button" class="primary" [disabled]="loading()" (click)="refresh()">
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M20 5v5h-5M4 19v-5h5M4 9a8.3 8.3 0 0 1 16 1M20 15a8.3 8.3 0 0 1-16-1" />
+    </svg>
+    {{ failed() ? 'Réessayer' : 'Actualiser' }}
+  </button>
+</div>
+
+<div [attr.aria-busy]="loading()">
+  @if (activity(); as data) {
+    <section class="surface overview" aria-label="Résumé de mon activité DNS">
+      <dl class="identity">
+        <div>
+          <dt><app-icon name="clients" />Adresse IP détectée</dt>
+          <dd>{{ data.ip }}</dd>
+        </div>
+        <div>
+          <dt><app-icon name="groups" />Groupe</dt>
+          <dd>{{ data.group }}</dd>
+        </div>
+        <div>
+          <dt><app-icon name="exceptions" />Mode de filtrage</dt>
+          <dd>{{ data.mode === 'blacklist' ? 'Liste noire' : 'Liste blanche' }}</dd>
+        </div>
+      </dl>
+      <dl class="metrics">
+        <div>
+          <dt>Requêtes totales</dt>
+          <dd>{{ count(data.total) }}</dd>
+        </div>
+        <div>
+          <dt>Autorisées</dt>
+          <dd>{{ count(data.allowed) }}</dd>
+        </div>
+        <div>
+          <dt>Bloquées</dt>
+          <dd>{{ count(data.blocked) }}</dd>
+        </div>
+        <div>
+          <dt>Taux de blocage</dt>
+          <dd>{{ blockRate(data.blockRate) }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <app-activity-history [queries]="data.queries" />
+  } @else if (loading()) {
+    <p class="surface message" role="status">Chargement de votre activité…</p>
+  } @else if (failed()) {
+    <p class="surface message error" role="alert">
+      <app-icon name="info" />
+      Impossible de charger votre activité DNS. Réessayez dans quelques instants.
+    </p>
+  } @else {
+    <p class="surface message" role="status">
+      <app-icon name="pulse" />Aucune donnée d’activité disponible pour le moment.
+    </p>
+  }
+</div>
+
+<a routerLink="/" class="action"><app-icon name="back" />Retour à l’accueil</a>

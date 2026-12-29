@@ -1,0 +1,136 @@
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "cli": {
+    "packageManager": "npm"
+  },
+  "newProjectRoot": "projects",
+  "projects": {
+    "frontend": {
+      "projectType": "application",
+      "schematics": {},
+      "root": "",
+      "sourceRoot": "src",
+      "prefix": "app",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "src/main.ts",
+            "tsConfig": "tsconfig.app.json",
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "public"
+              }
+            ],
+            "styles": ["src/styles.css"]
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "500kB",
+                  "maximumError": "1MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all"
+            },
+            "demo": {
+              "fileReplacements": [
+                {
+                  "replace": "src/app/features/admin/clients/admin-clients.provider.ts",
+                  "with": "src/app/features/admin/clients/admin-clients.provider.demo.ts"
+                },
+                {
+                  "replace": "src/app/features/admin/groups/admin-groups.provider.ts",
+                  "with": "src/app/features/admin/groups/admin-groups.provider.demo.ts"
+                },
+                {
+                  "replace": "src/app/features/admin/exceptions/admin-exceptions.provider.ts",
+                  "with": "src/app/features/admin/exceptions/admin-exceptions.provider.demo.ts"
+                },
+                {
+                  "replace": "src/app/features/admin/lists/admin-lists.provider.ts",
+                  "with": "src/app/features/admin/lists/admin-lists.provider.demo.ts"
+                },
+                {
+                  "replace": "src/app/features/admin/logs/admin-logs.provider.ts",
+                  "with": "src/app/features/admin/logs/admin-logs.provider.demo.ts"
+                },
+                {
+                  "replace": "src/app/features/admin/dashboard/admin-stats.provider.ts",
+                  "with": "src/app/features/admin/dashboard/admin-stats.provider.demo.ts"
+                },
+                {
+                  "replace": "src/app/core/auth/auth.provider.ts",
+                  "with": "src/app/core/auth/auth.provider.development.ts"
+                },
+                {
+                  "replace": "src/app/features/public/stats/public-stats.service.ts",
+                  "with": "src/app/features/public/stats/public-stats.service.demo.ts"
+                },
+                {
+                  "replace": "src/app/features/public/my-activity/my-activity.service.ts",
+                  "with": "src/app/features/public/my-activity/my-activity.service.demo.ts"
+                }
+              ],
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            },
+            "integration": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            },
+            "development": {
+              "fileReplacements": [
+                {
+                  "replace": "src/app/features/admin/dashboard/admin-stats.provider.ts",
+                  "with": "src/app/features/admin/dashboard/admin-stats.provider.demo.ts"
+                },
+                {
+                  "replace": "src/app/core/auth/auth.provider.ts",
+                  "with": "src/app/core/auth/auth.provider.development.ts"
+                }
+              ],
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "production": {
+              "buildTarget": "frontend:build:production"
+            },
+            "demo": {
+              "buildTarget": "frontend:build:demo"
+            },
+            "integration": {
+              "buildTarget": "frontend:build:integration",
+              "proxyConfig": "proxy.integration.json"
+            },
+            "development": {
+              "buildTarget": "frontend:build:development"
+            }
+          },
+          "defaultConfiguration": "development"
+        },
+        "test": {
+          "builder": "@angular/build:unit-test"
+        }
+      }
+    }
+  }
+}

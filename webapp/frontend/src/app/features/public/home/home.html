@@ -1,0 +1,31 @@
+<div class="intro">
+  <p><app-icon name="globe" />Espace public</p>
+  <h1>Filtrage DNS</h1>
+</div>
+
+<section aria-label="Accès rapide" class="cards">
+  <a
+    class="surface"
+    routerLink="/stats"
+    aria-labelledby="stats-title"
+    aria-describedby="stats-desc"
+  >
+    <span class="symbol"><app-icon name="chart" /></span>
+    <app-icon name="arrow" class="arrow" />
+    <h2 id="stats-title">Statistiques globales</h2>
+    <p id="stats-desc">Requêtes DNS autorisées et bloquées sur l’ensemble du réseau.</p>
+  </a>
+  <a
+    class="surface"
+    routerLink="/me"
+    aria-labelledby="activity-title"
+    aria-describedby="activity-desc"
+  >
+    <span class="symbol"><app-icon name="pulse" /></span>
+    <app-icon name="arrow" class="arrow" />
+    <h2 id="activity-title">Mon activité</h2>
+    <p id="activity-desc">
+      Historique et statistiques des requêtes DNS associées à votre adresse IP.
+    </p>
+  </a>
+</section>
