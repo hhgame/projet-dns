@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pytest
 
 from app.admin.import_analysis import analyze_domains
-from app.admin.preview import MAX_BODY
+from app.admin.uploads import MAX_BODY
 from tests.admin.postgres_lists import PATH, call
 from tests.postgres_roles import connect
 
@@ -105,6 +105,11 @@ def test_real_importer(tmp_path, monkeypatch):
                    "xn--mnich-kva.example\r127.0.0.1\nécole.fr a。b").encode()
         path.write_bytes(content)
         assert analyze_domains(content).domains == import_lists.read_domains(path)
+        # Le proxy accepte un label arbitrairement allongé par des caractères
+        # supprimés par IDNA. L'API borne l'entrée avant la conversion.
+        path.write_bytes(("a" + "\u00ad" * 128 + ".example").encode())
+        assert import_lists.read_domains(path) == ["a.example"]
+        assert analyze_domains(path.read_bytes()).error_count == 1
         path.write_bytes(b"bad_name\nok.example\nbad_name")
         with pytest.raises(ValueError):
             import_lists.read_domains(path)

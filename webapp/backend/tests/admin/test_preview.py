@@ -7,7 +7,7 @@ import psycopg
 import pytest
 from fastapi import HTTPException, Request
 
-from app.admin import preview
+from app.admin import preview, uploads
 from app.admin.import_analysis import analyze_domains
 from app.auth.dependencies import get_current_admin
 
@@ -86,7 +86,7 @@ def test_ambiguous_or_unfinished_form(admin):
 
 def test_file_size_boundary(admin, monkeypatch):
     monkeypatch.setattr(preview, "compatible_groups", lambda *_: [])
-    content = b"#" * preview.MAX_FILE
+    content = b"#" * uploads.MAX_FILE
     for extra, status in ((b"x", 413), (b"", 200)):
         response = admin.post(PATH, files=[TYPE, ("file", ("data", content + extra))])
         assert response.status_code == status
@@ -94,19 +94,19 @@ def test_file_size_boundary(admin, monkeypatch):
     admin.app.state.pool.connection.assert_called_once()
 
 
-@pytest.mark.parametrize("length", [None, 1, preview.MAX_BODY + 1])
+@pytest.mark.parametrize("length", [None, 1, uploads.MAX_BODY + 1])
 def test_request_limit_before_buffering_remainder(length):
     headers = [(b"content-type", b"multipart/form-data; boundary=test")]
     if length is not None:
         headers.append((b"content-length", str(length).encode()))
-    chunks = iter([] if length and length > preview.MAX_BODY else [b"x" * preview.MAX_BODY, b"x"])
+    chunks = iter([] if length and length > uploads.MAX_BODY else [b"x" * uploads.MAX_BODY, b"x"])
 
     async def receive():
         return {"type": "http.request", "body": next(chunks), "more_body": True}
 
     request = Request({"type": "http", "headers": headers}, receive)
     with pytest.raises(HTTPException) as exc:
-        asyncio.run(preview.receive_upload(request))
+        asyncio.run(uploads.receive_upload(request))
     assert exc.value.status_code == 413
 
 
@@ -124,6 +124,7 @@ def test_capacity_released_after_analysis(admin, monkeypatch):
         try:
             entered.wait()
             assert admin.post(PATH, files=[FILE, TYPE]).status_code == 503
+            assert admin.post(PATH.removesuffix("/preview")).status_code == 503
         finally:
             finish.set()
         assert all(job.result(timeout=5).status_code == 200 for job in pending)
@@ -151,4 +152,4 @@ def test_openapi(admin):
     assert form["properties"]["file"]["format"] == "binary"
     assert set(op["responses"]) == {"200", "401", "403", "404", "409", "413", "422", "500", "503"}
     assert op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"].endswith("/ImportPreview")
-    assert "/api/admin/lists/{id}/import" not in paths
+    assert paths["/api/admin/lists/{id}/import"]["post"]["security"] == op["security"]

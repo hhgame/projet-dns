@@ -138,12 +138,22 @@ def test_logout_and_admin_operations_require_bearer(client):
     assert (scheme["type"], scheme["scheme"]) == ("http", "bearer")
     expected = {
         "/api/health/live": {"get"}, "/api/health/ready": {"get"}, "/api/public/stats": {"get"},
+        "/api/me/activity": {"get"},
         "/api/auth/login": {"post"}, PATH: {"post"},
         "/api/admin/stats": {"get"}, "/api/admin/logs": {"get"},
         "/api/admin/lists": {"get", "post"}, "/api/admin/lists/{id}": {"patch", "delete"},
         "/api/admin/lists/{id}/domains": {"get", "post"},
         "/api/admin/lists/{id}/domains/{domain_id}": {"delete"},
         "/api/admin/lists/{id}/import/preview": {"post"},
+        "/api/admin/lists/{id}/import": {"post"},
+        "/api/admin/clients": {"get", "post"},
+        "/api/admin/clients/{id}": {"patch", "delete"},
+        "/api/admin/groups": {"get", "post"},
+        "/api/admin/groups/{id}": {"patch", "delete"},
+        "/api/admin/groups/{group_id}/lists": {"get"},
+        "/api/admin/groups/{group_id}/lists/{list_id}": {"put", "delete"},
+        "/api/admin/exceptions": {"get", "post"},
+        "/api/admin/exceptions/{id}": {"patch", "delete"},
     }
     assert set(spec["paths"]) == set(expected)
     for path, methods in expected.items():

@@ -10,7 +10,7 @@ Percentage = Annotated[float, Field(ge=0, le=100)]
 
 
 class TrafficTotals(BaseModel):
-    """Compteurs de décisions communs aux deux vues."""
+    """Compteurs communs aux vues publique, administrative et personnelle."""
 
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 

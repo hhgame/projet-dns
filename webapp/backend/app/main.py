@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from . import health
+from .activity import routes as activity
 from .admin import routes as admin
 from .auth import routes as auth
 from .auth.service import LoginService
@@ -23,6 +24,9 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.login_service = LoginService()
+        app.state.activity_sources = (
+            settings.activity_direct_ips if settings.activity_mode == "direct" else frozenset()
+        )
         pool = create_pool(settings)
         app.state.pool = pool
         try:
@@ -56,6 +60,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router, prefix="/api")
     app.include_router(stats.router, prefix="/api")
+    app.include_router(activity.router, prefix="/api")
     app.include_router(auth.router, prefix="/api")
     app.include_router(admin.router, prefix="/api")
     return app

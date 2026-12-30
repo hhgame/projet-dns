@@ -1,6 +1,6 @@
 # Vigie DNS — Backend FastAPI
 
-Le backend fournit les statistiques publiques, l’authentification, les lectures administratives, la gestion des listes et de leurs domaines et deux sondes HTTP sous `/api/health`. La [matrice Angular](docs/API_COMPATIBILITY.md) précise les opérations disponibles.
+Le backend fournit les statistiques publiques, l’activité personnelle sous condition réseau, l’authentification, les lectures administratives, la gestion des listes, domaines, exceptions, groupes et clients IP ainsi que deux sondes HTTP sous `/api/health`. La [matrice Angular](docs/API_COMPATIBILITY.md) précise les opérations disponibles.
 
 ## Démarrage local avec PowerShell
 
@@ -81,6 +81,12 @@ Les deux routes exigent `Authorization: Bearer <access_token>` et le rôle `ADMI
 
 Une session invalide entraîne `401`, un rôle insuffisant `403`, des paramètres invalides ou répétés `422`, une indisponibilité SQL `503` et une erreur interne `500`.
 
+## Écritures de configuration
+
+Les créations et modifications JSON de listes, domaines, exceptions, groupes et clients acceptent au plus 64 Kio par corps. Toute propriété répétée, même avec deux écritures équivalentes du nom, et tout dépassement donnent `422`. L’authentification et les imports multipart conservent leurs propres règles.
+
+**Exploitation** — Suspendre l’importeur externe pendant les modifications administratives. La cohérence d’une décision DNS pendant un changement de configuration reste à corriger côté proxy. Voir les [limites de concurrence](docs/DECISIONS.md#coordination-avec-le-proxy-dns).
+
 ## Gestion des listes
 
 Les quatre opérations exigent une session Bearer de rôle `ADMIN` et renvoient `Cache-Control: no-store`.
@@ -98,7 +104,7 @@ Le formulaire de création exige `name`, `list_type` (`blacklist` ou `whitelist`
 
 Un PATCH peut envoyer le formulaire ou uniquement les champs modifiés, par exemple `{"enabled":false}`. Pour revenir à une provenance locale, envoyer `{"source_type":"local","source_url":null}`. Une liste absente donne `404`, un doublon ou un [conflit de configuration](docs/DECISIONS.md#gestion-des-listes) donne `409` et une saisie invalide donne `422`.
 
-La désactivation, la suppression d’une whitelist ou le retrait de son dernier domaine renvoie `409` si un groupe par défaut ou affecté à un client perdrait sa dernière whitelist active et non vide. Prévoir une autre whitelist utilisable avant le retrait.
+La désactivation, la suppression d’une whitelist ou le retrait de son dernier domaine renvoie `409` si un groupe par défaut ou affecté à un client perdrait sa dernière whitelist active et non vide. Prévoir une autre whitelist utilisable avant le retrait. Un verrou concurrent lors de ce contrôle peut aussi provoquer un `409` temporaire. Actualiser avant de réessayer.
 
 ## Domaines d’une liste
 
@@ -112,19 +118,80 @@ Ces trois opérations exigent un Bearer et le rôle `ADMIN`. Les réponses porte
 
 Une page vide conserve le total filtré. Après écriture, `domain_count` compte toute la liste. Une liste absente ou un domaine absent de cette liste donne `404`. Un doublon dans la même liste ou la perte de la [dernière whitelist utilisable](docs/DECISIONS.md#gestion-des-listes) donne `409`. Une saisie invalide donne `422`.
 
+Pour les exceptions, l’ajout individuel et les deux opérations d’import, le serveur retire les espaces externes et les points finaux, puis vérifie la taille avant IDNA. Le maximum est de 512 points de code Unicode par nom et 128 par label. Après conversion, les limites DNS restent de 253 caractères ASCII au total et 63 par label.
+
 ## Prévisualiser un import
 
 `POST /api/admin/lists/{id}/import/preview` exige une session Bearer de rôle `ADMIN`. Envoyer en `multipart/form-data` uniquement le fichier non vide `file` (1 Mio maximum) et le texte `list_type` (`blacklist` ou `whitelist`). Le corps complet est limité à 1 040 Kio. Utiliser du texte UTF-8 avec ou sans BOM, des noms simples ou des lignes `hosts` IPv4/IPv6. Les alias sont acceptés et `#` introduit un commentaire.
 
+Les deux routes retirent le chemin Windows ou Unix et les espaces ASCII aux extrémités du nom final. Un nom vide, `.`, `..`, un deux-points ou un caractère non imprimable entraîne un `422`, y compris un retour à la ligne décodé depuis `%0A` ou `%0D`. Renommer par exemple `liste-10:30.txt` en `liste-10-30.txt`. Laisser le navigateur produire le séparateur et les en-têtes du formulaire. Les paramètres multipart répétés ou ambigus sont refusés.
+
 Le `200` contient `valid_count` (noms uniques), `duplicate_count`, `error_count`, `sample` (8 premiers noms triés), `errors` (20 premières erreurs) et `groups` (groupes du même mode). Un nom invalide donne `invalid_domain` avec son numéro de ligne. Un encodage illisible donne uniquement `invalid_encoding` avec `line: null` et aucun domaine. Ces erreurs d’analyse restent en `200`.
 
-Liste absente `404`, type différent `409`, envoi trop volumineux `413`, formulaire invalide `422`, capacité saturée ou base indisponible `503`. L’aperçu ne conserve aucun fichier, ne télécharge rien et ne modifie ni les domaines ni l’historique. La confirmation reste indisponible.
+Liste absente `404`, type différent `409`, envoi trop volumineux `413`, formulaire invalide `422`, capacité saturée ou base indisponible `503`. L’aperçu ne conserve aucun fichier, ne télécharge rien et ne modifie ni les domaines ni l’historique.
+
+## Confirmer un import
+
+Après un aperçu sans erreur contenant au moins un domaine, choisir un groupe compatible et demander confirmation à l’administrateur. Envoyer à `POST /api/admin/lists/{id}/import` exactement quatre parties multipart, sans paramètre de requête.
+
+| Partie | Contenu |
+|---|---|
+| `file` | Même fichier original que pour l’aperçu |
+| `list_type` | `blacklist` ou `whitelist` |
+| `group_id` | 1 à 16 chiffres ASCII, de 1 à 9 007 199 254 740 991 inclus, zéros initiaux admis, sans signe ni espace |
+| `confirm_replace` | Texte exact `true` |
+
+Les deux routes exigent le rôle `ADMIN` et partagent les mêmes limites de taille, 30 secondes de réception et deux traitements simultanés par processus. La confirmation réanalyse le fichier entier. En cas de succès, la liste devient locale et active, son URL est effacée, ses domaines sont remplacés et le groupe choisi rejoint les associations existantes. L’historique conserve le nom sans chemin et le nombre de domaines uniques. Le `200` contient les sept champs de la liste après validation de la transaction.
+
+Un envoi incomplet, un identifiant mal formé ou hors limites, un fichier sans domaine ou une seule erreur d’analyse donnent `422` à la confirmation. Une liste disparue donne `404`. Un type de liste différent, ou un identifiant valide dont le groupe est introuvable ou incompatible, donne `409`. Refaire l’aperçu après correction.
+
+**Attention** — Une confirmation peut écraser les modifications intervenues depuis l’aperçu. Éviter les écritures concurrentes depuis le portail ou l’importeur externe. Si la réponse se perd, relire la liste avant de décider de réessayer. Voir les [limites du contrat](docs/DECISIONS.md#imports-de-domaines).
+
+## Exceptions de blacklist
+
+Les 15 opérations sur les exceptions, groupes, associations et clients exigent une session Bearer de rôle `ADMIN`. Elles renvoient `Cache-Control: no-store` et refusent les paramètres de requête et les champs inconnus. Les requêtes `GET`, `PUT` et `DELETE` ne prennent aucun corps.
+
+`GET /api/admin/exceptions` renvoie les exceptions par identifiant croissant. `POST` sur ce chemin crée une exception (`201`) avec `domain` et `list_id`. Fournir explicitement `null` pour une portée globale ou l’ID d’une blacklist, même désactivée.
+
+`PATCH /api/admin/exceptions/{id}` conserve les champs omis. Envoyer `{"list_id":null}` pour passer en portée globale. `DELETE` sur ce chemin retire seulement l’exception (`204`). Une cible absente donne `404`, un doublon de même portée `409` et une whitelist ciblée `422`. Une autre blacklist peut toujours bloquer un domaine couvert par une exception ciblée.
+
+## Groupes et associations
+
+`GET /api/admin/groups` liste les groupes. Créer par `POST` avec `name` et `mode` uniquement (`blacklist` ou `whitelist`). Le nom est unique après retrait des espaces externes et la casse est significative. Le nouveau groupe est sans client, sans liste et sans statut par défaut.
+
+À la création et au renommage, fournir de 1 à 255 points de code Unicode après retrait des espaces externes. Les contrôles ASCII restants (U+0000 à U+001F et U+007F) sont refusés avec `422`. Une fiche existante dont le nom est plus long reste lisible et modifiable sans renommage.
+
+`PATCH /api/admin/groups/{id}` accepte les champs modifiés. Envoyer `{"is_default":true}` pour désigner le groupe par défaut en une transaction. Avant de changer le mode, retirer les associations et, si nécessaire, désigner un autre groupe par défaut. Le `DELETE` refuse un groupe par défaut ou encore affecté à des clients (`409`).
+
+`GET /api/admin/groups/{group_id}/lists` renvoie les listes associées, y compris les inactives. Ajouter `/{list_id}` puis envoyer `PUT` pour associer ou `DELETE` pour dissocier, sans corps (`204`). Ajouter les nouvelles associations avant de retirer les anciennes. Les appels sont indépendants. En cas d’échec, relire les liens déjà enregistrés.
+
+On peut préparer un groupe en mode whitelist sans liste associée. Pour le promouvoir ou lui affecter des clients, associer au moins une whitelist active contenant un domaine. Le serveur protège la dernière liste utilisable dès que le groupe est par défaut ou affecté à un client. Un retrait peut aussi recevoir un `409` temporaire si le groupe est verrouillé. Relire la configuration avant de réessayer.
+
+## Clients IP
+
+`GET /api/admin/clients` renvoie les fiches par identifiant croissant. Pour créer une fiche (`POST`, réponse `201`), fournir `ip_address` et `group_id`. Le nom `name` est facultatif et vaut par défaut la chaîne vide. L’adresse doit être une IPv4 ou IPv6 hôte, sans préfixe, zone ni port. Une IPv4 et sa forme IPv6 mappée restent deux adresses distinctes.
+
+`PATCH /api/admin/clients/{id}` conserve les champs omis. Aucun champ n’accepte `null` (`422`). Une fiche absente donne `404` avant le contrôle du groupe. Un groupe absent donne aussi `404`. Le `409` couvre une IP déjà affectée, un groupe en mode whitelist sans liste utilisable ou un conflit concurrent.
+
+`DELETE /api/admin/clients/{id}` retire la fiche (`204`). L’ancienne IP relève alors du groupe par défaut. Changer ce groupe ne réaffecte aucune fiche. Les journaux conservent les décisions antérieures.
+
+### Contrôle des anciennes fiches IP
+
+Avant la recette, compter les préfixes incompatibles avec le contrat hôte. Cette lecture ne renvoie aucune adresse.
+
+```sql
+SELECT count(*) AS fiches_incompatibles
+FROM public.clients
+WHERE masklen(ip_address) <> CASE family(ip_address) WHEN 4 THEN 32 ELSE 128 END;
+```
+
+Si le résultat est positif, faire examiner les fiches par le responsable des données avant la recette. Une seule adresse avec masque non hôte suffit à provoquer un `500` sur le catalogue. Une modification du nom seule échoue et la transaction est annulée. Confirmer l’intention et l’unicité de chaque adresse avant toute correction explicite. Ne jamais retirer les masques en masse.
 
 ## Essais avec Angular
 
 Depuis `webapp/frontend` au commit `ebadb30`, `npm start -- --configuration integration` utilise les services HTTP réels, y compris pour la connexion et le tableau de bord. `proxy.integration.json` redirige `/api` vers `http://127.0.0.1:8000`.
 
-Pour la recette, prévoir une base isolée en 002 et un compte fictif créé par la CLI. Tester le tableau de bord et les journaux après connexion, puis vérifier le refus d’accès après déconnexion.
+Pour la recette, prévoir une base isolée en 002 et un compte fictif créé par la CLI. Tester après connexion le tableau de bord et les journaux, puis les exceptions, associations et affectations IP. Vérifier le refus d’accès après déconnexion.
 
 ## Statistiques publiques
 
@@ -134,6 +201,27 @@ Pour la recette, prévoir une base isolée en 002 et un compte fictif créé par
 - `block_rate` est le pourcentage bloqué, arrondi à deux décimales. Sans trafic, la réponse conserve les cinq compteurs et omet cette clé.
 - `active_lists` et `total_domains` décrivent les listes activées et leurs domaines distincts à l’instant de lecture.
 
+## Activité personnelle
+
+`GET /api/me/activity` est sans session administrateur et **fermé par défaut** en développement comme en production. Une source interdite reçoit `403` avant toute lecture du corps, même avec des paramètres invalides. Un jeton administrateur ne donne aucun droit supplémentaire. Pour une source autorisée, les paramètres, un corps annoncé ou reçu et une réception incomplète donnent `422`. Le contrôle de fin du flux est limité à une seconde. Toutes les réponses portent `Cache-Control: no-store`.
+
+Pour une source isolée, `200` contient son IP, le nom et le mode de son groupe actuel, les compteurs des dernières 24 heures et les 100 dernières décisions au maximum, de la plus récente à la plus ancienne. Sans trafic, les compteurs valent zéro, `logs` vaut `[]` et `block_rate` est absent. Le serveur ne produit pas de `204`. Une panne SQL donne `503`, une incohérence interne `500`.
+
+### Conditions d’ouverture
+
+Le seul mode actif implémenté est le mode direct. Le serveur utilise le pair TCP d’Uvicorn avec `--no-proxy-headers`. Les en-têtes de transfert connus provoquent un refus. Le backend ne sait pas identifier le poste derrière Nginx, un tunnel SSH, un NAT ou une passerelle Docker. **Ne jamais autoriser l’adresse d’un intermédiaire.** Le proxy de développement Angular ne prouve pas non plus l’identité du poste.
+
+Avant d’activer ce mode sur un réseau de test dédié, vérifier les points suivants.
+
+1. Comparer les sources HTTP et DNS de deux postes distincts avec des requêtes identifiables, en IPv4 et en IPv6 si disponible. Chaque poste doit conserver la même adresse sur les deux chemins, sans traduction ni résolution mutualisée.
+2. Garantir une adresse exclusive et stable pendant toute la fenêtre consultable. En cas de changement de titulaire, suspendre l’accès avant réattribution et attendre la sortie de l’ancien trafic de la fenêtre. Une fiche client ne prouve pas cette exclusivité.
+3. Protéger le transport, le routage, les traces et les caches. Vérifier les refus pour un troisième poste, les tentatives de sélection d’adresse et les en-têtes de transfert. Valider la durée de consultation et la politique de conservation avec l’équipe.
+4. Seulement après validation, fournir au processus `ACTIVITY_MODE=direct` et `ACTIVITY_DIRECT_IPS` contenant les seules adresses hôtes validées, séparées par des virgules. Redémarrer le processus pour prendre en compte toute modification. Pour refermer, revenir à `disabled`. Le Compose partagé n’injecte pas ces options.
+
+**Point ouvert avant intégration** — Le journal standard de `dnslib` dans le proxy DNS contient les IP et domaines, y compris lors de requêtes réussies. Coordonner avec Hugo la réduction de ces traces et vérifier leur accès et leur conservation.
+
+Derrière un mandataire, garder l’accès fermé jusqu’à définition, implémentation et recette d’une chaîne de confiance spécifique. Voir les [décisions de la phase 5](docs/DECISIONS.md#activité-personnelle).
+
 ## Configuration et architecture
 
 Compose injecte les variables dans le conteneur. L’application ne lit aucun fichier de secrets. Conserver la configuration locale du projet et éviter d’afficher la configuration résolue.
@@ -141,6 +229,8 @@ Compose injecte les variables dans le conteneur. L’application ne lit aucun fi
 | Variable du backend | Valeur ou origine |
 |---|---|
 | `APP_ENV` | `production` par défaut, documentation désactivée. Le complément choisit `development`. |
+| `ACTIVITY_MODE` | `disabled` par défaut, `direct` réservé aux sources isolées vérifiées |
+| `ACTIVITY_DIRECT_IPS` | Liste vide par défaut. IP hôtes exactes, sans réseau, zone, port, nom DNS ni joker. |
 | `DB_HOST`, `DB_PORT` | `database` et `5432` sur `db_internal` |
 | `DB_NAME` | Nom de la base du projet, par défaut `dnsfilter` |
 | `DB_USER` | Seul `dns_backend` est accepté |
@@ -151,7 +241,8 @@ Compose injecte les variables dans le conteneur. L’application ne lit aucun fi
 - `app/health.py` sépare disponibilité HTTP et accès SQL. Seule la seconde sonde emprunte une connexion. Les erreurs publiques restent génériques.
 - `app/auth/routes.py` expose la connexion et la déconnexion. `service.py` limite les tentatives et vérifie le mot de passe. `sessions.py` gère les sessions de 900 secondes fixes avec le pool `dns_backend`. `dependencies.py` fournit les contrôles d’identité et de rôle pour les routes administratives.
 - `app/stats/` sépare la route HTTP, la requête agrégée et le modèle Pydantic qui contrôle les compteurs et calcule le taux.
-- `app/admin/routes.py` protège le routeur commun et réutilise les lecteurs de `dashboard.py` et `logs.py`. `list_models.py` et `lists.py` gèrent les listes, `domain_models.py` et `domains.py` leurs domaines.
+- `app/activity/` contrôle la source, lit un instantané limité à cette IP et valide la réponse personnelle.
+- `app/admin/routes.py` protège le routeur commun et réutilise les lecteurs de `dashboard.py` et `logs.py`. `list_models.py` et `lists.py` gèrent les listes, `domain_models.py` et `domains.py` leurs domaines. `exceptions.py`, `groups.py` et `clients.py` regroupent les modèles, les règles et les requêtes de chaque ressource.
 
 Le conteneur de développement utilise un utilisateur non privilégié et un système de fichiers en lecture seule. Le serveur ignore les en-têtes de transfert et aucune origine CORS n’est autorisée explicitement. Voir les [décisions techniques](docs/DECISIONS.md).
 
@@ -166,10 +257,10 @@ docker compose @compose run --rm --no-deps backend-tests tests/integration.py
 
 Le premier lancement de Pytest vérifie la configuration, les sondes, les statistiques, les erreurs, le cycle de vie, OpenAPI, les identifiants, Argon2id, les refus de la CLI et la confidentialité des sessions avec des paramètres fictifs. L’indisponibilité est reproduite sur le port 1 du conteneur de test.
 
-Le second lancement vérifie les lectures publiques et le refus des lectures administratives sans jeton via `web_internal`. Il contrôle les 15 opérations sur 12 chemins OpenAPI et le Bearer pour l’administration et la déconnexion. Il nécessite PostgreSQL disponible. Reconstruire les images concernées après modification du code.
+Le second lancement attend le refus de l’activité personnelle sur le réseau partagé. Il vérifie les lectures publiques et le refus des lectures administratives sans jeton via `web_internal`. Il contrôle les 32 opérations sur 22 chemins OpenAPI et le Bearer pour l’administration et la déconnexion. Il nécessite PostgreSQL disponible. Reconstruire les images concernées après modification du code.
 
 Le script `tests/run-postgres.ps1` peut aussi être lancé seul, sans Compose ni fichier de secrets. Il démarre PostgreSQL 17 en mémoire, sans réseau externe ni port publié. Les connexions TCP utilisent SCRAM avec des identifiants fictifs. Il exécute le lanceur de migrations sur une base neuve et une base en 001, contrôle l’absence de mots de passe en clair dans les traces de rotation, vérifie les échecs et les droits, puis teste l’import et les décisions du proxy avec ses modules montés en lecture seule.
 
-Les lectures administratives et les créations de comptes utilisent une copie par scénario. Un pseudo-terminal Linux permet de tester la commande réelle et la désactivation de l’écho. Une connexion distincte sous `dns_backend` permet de vérifier le mot de passe fictif. Seule la base des tests statistiques accorde le droit de créer des tables temporaires à `dns_backend`. Enfin, le script rejoue les quatre tests HTTP contre une API éphémère sur la même boucle locale et arrête les conteneurs de test.
+Les lectures administratives et les créations de comptes utilisent une copie par scénario. Un pseudo-terminal Linux permet de tester la commande réelle et la désactivation de l’écho. Une connexion distincte sous `dns_backend` permet de vérifier le mot de passe fictif. Seule la base des tests statistiques accorde le droit de créer des tables temporaires à `dns_backend`. Enfin, le script rejoue les cinq tests HTTP contre une API éphémère sur la même boucle locale et arrête les conteneurs de test.
 
-`tests/auth/postgres_http.py` crée un administrateur fictif par CLI et lance Uvicorn deux fois sur la même copie isolée. Il vérifie la révocation, la persistance de la seconde session, son expiration contrôlée et l’accès public. Les tests PostgreSQL couvrent aussi deux créations CLI concurrentes, les quotas et l’annulation au `COMMIT` d’une création ou d’une révocation de session. `tests/admin/postgres_routes.py` vérifie les accès réels aux deux lectures, les données renvoyées, la concurrence et les erreurs SQL. `tests/admin/postgres_lists.py` couvre le CRUD réel, les conflits et les cascades sur des copies jetables. `tests/admin/postgres_domains.py` vérifie les domaines et les décisions du module DNS monté en lecture seule.
+`tests/auth/postgres_http.py` crée un administrateur fictif par CLI et lance Uvicorn deux fois sur la même copie isolée. Il vérifie la révocation, la persistance de la seconde session, son expiration contrôlée et l’accès public. Les tests PostgreSQL couvrent aussi deux créations CLI concurrentes, les quotas et l’annulation au `COMMIT` d’une création ou d’une révocation de session. `tests/admin/postgres_routes.py` vérifie les accès réels aux deux lectures, les données renvoyées, la concurrence et les erreurs SQL. `tests/admin/postgres_lists.py` couvre le CRUD réel, les conflits et les cascades sur des copies jetables. `tests/admin/postgres_domains.py` vérifie les domaines et les décisions du module DNS monté en lecture seule. Les scénarios `postgres_exceptions.py`, `postgres_groups.py` et `postgres_clients.py` vérifient les effets croisés sur le filtrage, les écritures concurrentes et les annulations au `COMMIT`.

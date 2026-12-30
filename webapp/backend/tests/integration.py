@@ -30,6 +30,14 @@ def test_running_public_stats():
         assert abs(data["block_rate"] - 100 * data["blocked"] / data["total"]) <= 0.005001
 
 
+def test_activity_closed_on_shared_test_network():
+    for headers in ({}, {"X-Forwarded-For": "192.0.2.17", "X-Real-IP": "192.0.2.17"}):
+        response = httpx2.get(f"{API}/me/activity", headers=headers, timeout=8, trust_env=False)
+        assert response.status_code == 403
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json() == {"detail": "Activité personnelle indisponible."}
+
+
 def test_admin_requires_bearer():
     with httpx2.Client(base_url=f"{API}/", trust_env=False) as client:
         for path in ("admin/stats", "admin/logs", "admin/lists", "admin/lists/1/domains"):
@@ -41,12 +49,22 @@ def test_admin_requires_bearer():
         assert {path: set(methods) for path, methods in spec["paths"].items()} == {
             "/api/health/live": {"get"}, "/api/health/ready": {"get"},
             "/api/public/stats": {"get"}, "/api/auth/login": {"post"},
+            "/api/me/activity": {"get"},
             "/api/auth/logout": {"post"},
             "/api/admin/stats": {"get"}, "/api/admin/logs": {"get"},
             "/api/admin/lists": {"get", "post"}, "/api/admin/lists/{id}": {"patch", "delete"},
             "/api/admin/lists/{id}/domains": {"get", "post"},
             "/api/admin/lists/{id}/domains/{domain_id}": {"delete"},
             "/api/admin/lists/{id}/import/preview": {"post"},
+            "/api/admin/lists/{id}/import": {"post"},
+            "/api/admin/clients": {"get", "post"},
+            "/api/admin/clients/{id}": {"patch", "delete"},
+            "/api/admin/groups": {"get", "post"},
+            "/api/admin/groups/{id}": {"patch", "delete"},
+            "/api/admin/groups/{group_id}/lists": {"get"},
+            "/api/admin/groups/{group_id}/lists/{list_id}": {"put", "delete"},
+            "/api/admin/exceptions": {"get", "post"},
+            "/api/admin/exceptions/{id}": {"patch", "delete"},
         }
         assert not spec.get("security")
         for path, methods in spec["paths"].items():

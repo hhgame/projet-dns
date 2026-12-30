@@ -1,9 +1,11 @@
 """Accès aux listes. Les écritures s'exécutent dans la transaction de la route."""
 
 from psycopg import Connection
+from psycopg.errors import LockNotAvailable
 from psycopg.rows import dict_row
 from pydantic import ValidationError
 
+from .configuration import Conflict, InvalidChange
 from .list_models import MAX_LIST_NAME, DnsList, ListChange, ListCreate, ListFields
 
 
@@ -11,11 +13,7 @@ class ListNotFound(Exception):
     pass
 
 
-class ListConflict(Exception):
-    pass
-
-
-class InvalidChange(Exception):
+class ListConflict(Conflict):
     pass
 
 
@@ -67,19 +65,27 @@ def check_type_change(db: Connection, list_id: int, new_type: str) -> None:
         raise ListConflict
 
 
-def protect_last_whitelist(db: Connection, list_id: int) -> None:
+def protect_last_whitelist(db: Connection, list_id: int, group_id: int | None = None) -> None:
     # Sérialiser les retraits du même groupe sans bloquer la clé étrangère
     # des journaux DNS. Relire les alternatives après toute attente.
-    db.execute("""
-        SELECT g.id FROM dns_groups g JOIN group_lists gl ON gl.group_id = g.id
-        WHERE gl.list_id = %s AND g.mode = 'whitelist'
-        ORDER BY g.id FOR NO KEY UPDATE OF g
-    """, (list_id,))
-    # Sans alternative, bloquer aussi les nouvelles affectations par clé
-    # étrangère, puis vérifier les clients sur un instantané frais.
-    at_risk = db.execute("""
+    # Un retrait de lien ne concerne qu'un groupe, une désactivation les concerne tous.
+    params = {"id": list_id, "group": group_id}
+    # Un renommage peut déjà attendre le journal qui attend notre liste.
+    # Ne pas attendre le groupe, même au premier niveau de verrouillage.
+    lock_groups = """
         SELECT g.id FROM dns_groups g JOIN group_lists gl ON gl.group_id = g.id
         WHERE gl.list_id = %(id)s AND g.mode = 'whitelist'
+          AND (%(group)s::bigint IS NULL OR g.id = %(group)s)
+        ORDER BY g.id FOR NO KEY UPDATE OF g NOWAIT
+    """
+    # Sans alternative, bloquer aussi les nouvelles affectations par clé
+    # étrangère, puis vérifier les clients sur un instantané frais.
+    # Un journal peut déjà référencer le groupe et attendre la liste verrouillée
+    # ici. Ne pas attendre en sens inverse lors du passage à FOR UPDATE.
+    query = """
+        SELECT g.id FROM dns_groups g JOIN group_lists gl ON gl.group_id = g.id
+        WHERE gl.list_id = %(id)s AND g.mode = 'whitelist'
+          AND (%(group)s::bigint IS NULL OR g.id = %(group)s)
           AND EXISTS (SELECT 1 FROM domains WHERE list_id = %(id)s)
           AND NOT EXISTS (
               SELECT 1 FROM group_lists other JOIN lists l ON l.id = other.list_id
@@ -87,8 +93,13 @@ def protect_last_whitelist(db: Connection, list_id: int) -> None:
                 AND l.list_type = 'whitelist' AND l.enabled
                 AND EXISTS (SELECT 1 FROM domains WHERE list_id = l.id)
           )
-        ORDER BY g.id FOR UPDATE OF g
-    """, {"id": list_id}).fetchall()
+        ORDER BY g.id FOR UPDATE OF g NOWAIT
+    """
+    try:
+        db.execute(lock_groups, params)
+        at_risk = db.execute(query, params).fetchall()
+    except LockNotAvailable:
+        raise ListConflict from None
     if at_risk and db.execute("""
         SELECT 1 FROM dns_groups g WHERE g.id = ANY(%s)
           AND (g.is_default OR EXISTS (SELECT 1 FROM clients WHERE group_id = g.id))
