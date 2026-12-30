@@ -29,7 +29,8 @@ try {
     Invoke-TestDocker run --rm --network "container:$db" `
         --mount "type=bind,source=$root/dns-proxy/db.py,target=/proxy/db.py,readonly" `
         --mount "type=bind,source=$root/dns-proxy/import_lists.py,target=/proxy/import_lists.py,readonly" `
-        $image tests/stats/postgres.py tests/admin/postgres_admin.py tests/postgres_roles.py `
+        $image tests/stats/postgres.py tests/activity/postgres_activity.py `
+        tests/admin/postgres_admin.py tests/postgres_roles.py `
         tests/auth/postgres_cli.py tests/auth/postgres_sessions.py tests/auth/postgres_login.py `
         tests/auth/postgres_http.py tests/admin/postgres_routes.py tests/admin/postgres_lists.py `
         tests/admin/postgres_domains.py tests/admin/postgres_consolidation.py tests/admin/postgres_preview.py `

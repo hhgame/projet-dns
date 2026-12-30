@@ -76,6 +76,7 @@ def test_openapi_development():
         schema = client.get("/api/openapi.json").json()
         assert set(schema["paths"]) == {
             "/api/health/live", "/api/health/ready", "/api/public/stats",
+            "/api/me/activity",
             "/api/auth/login", "/api/auth/logout",
             "/api/admin/stats", "/api/admin/logs",
             "/api/admin/lists", "/api/admin/lists/{id}",

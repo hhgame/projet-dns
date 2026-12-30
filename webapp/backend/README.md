@@ -1,6 +1,6 @@
 # Vigie DNS — Backend FastAPI
 
-Le backend fournit les statistiques publiques, l’authentification, les lectures administratives, la gestion des listes, domaines, exceptions, groupes et clients IP ainsi que deux sondes HTTP sous `/api/health`. La [matrice Angular](docs/API_COMPATIBILITY.md) précise les opérations disponibles.
+Le backend fournit les statistiques publiques, l’activité personnelle sous condition réseau, l’authentification, les lectures administratives, la gestion des listes, domaines, exceptions, groupes et clients IP ainsi que deux sondes HTTP sous `/api/health`. La [matrice Angular](docs/API_COMPATIBILITY.md) précise les opérations disponibles.
 
 ## Démarrage local avec PowerShell
 
@@ -201,6 +201,27 @@ Pour la recette, prévoir une base isolée en 002 et un compte fictif créé par
 - `block_rate` est le pourcentage bloqué, arrondi à deux décimales. Sans trafic, la réponse conserve les cinq compteurs et omet cette clé.
 - `active_lists` et `total_domains` décrivent les listes activées et leurs domaines distincts à l’instant de lecture.
 
+## Activité personnelle
+
+`GET /api/me/activity` est sans session administrateur et **fermé par défaut** en développement comme en production. Une source interdite reçoit `403` avant toute lecture du corps, même avec des paramètres invalides. Un jeton administrateur ne donne aucun droit supplémentaire. Pour une source autorisée, les paramètres, un corps annoncé ou reçu et une réception incomplète donnent `422`. Le contrôle de fin du flux est limité à une seconde. Toutes les réponses portent `Cache-Control: no-store`.
+
+Pour une source isolée, `200` contient son IP, le nom et le mode de son groupe actuel, les compteurs des dernières 24 heures et les 100 dernières décisions au maximum, de la plus récente à la plus ancienne. Sans trafic, les compteurs valent zéro, `logs` vaut `[]` et `block_rate` est absent. Le serveur ne produit pas de `204`. Une panne SQL donne `503`, une incohérence interne `500`.
+
+### Conditions d’ouverture
+
+Le seul mode actif implémenté est le mode direct. Le serveur utilise le pair TCP d’Uvicorn avec `--no-proxy-headers`. Les en-têtes de transfert connus provoquent un refus. Le backend ne sait pas identifier le poste derrière Nginx, un tunnel SSH, un NAT ou une passerelle Docker. **Ne jamais autoriser l’adresse d’un intermédiaire.** Le proxy de développement Angular ne prouve pas non plus l’identité du poste.
+
+Avant d’activer ce mode sur un réseau de test dédié, vérifier les points suivants.
+
+1. Comparer les sources HTTP et DNS de deux postes distincts avec des requêtes identifiables, en IPv4 et en IPv6 si disponible. Chaque poste doit conserver la même adresse sur les deux chemins, sans traduction ni résolution mutualisée.
+2. Garantir une adresse exclusive et stable pendant toute la fenêtre consultable. En cas de changement de titulaire, suspendre l’accès avant réattribution et attendre la sortie de l’ancien trafic de la fenêtre. Une fiche client ne prouve pas cette exclusivité.
+3. Protéger le transport, le routage, les traces et les caches. Vérifier les refus pour un troisième poste, les tentatives de sélection d’adresse et les en-têtes de transfert. Valider la durée de consultation et la politique de conservation avec l’équipe.
+4. Seulement après validation, fournir au processus `ACTIVITY_MODE=direct` et `ACTIVITY_DIRECT_IPS` contenant les seules adresses hôtes validées, séparées par des virgules. Redémarrer le processus pour prendre en compte toute modification. Pour refermer, revenir à `disabled`. Le Compose partagé n’injecte pas ces options.
+
+**Point ouvert avant intégration** — Le journal standard de `dnslib` dans le proxy DNS contient les IP et domaines, y compris lors de requêtes réussies. Coordonner avec Hugo la réduction de ces traces et vérifier leur accès et leur conservation.
+
+Derrière un mandataire, garder l’accès fermé jusqu’à définition, implémentation et recette d’une chaîne de confiance spécifique. Voir les [décisions de la phase 5](docs/DECISIONS.md#activité-personnelle).
+
 ## Configuration et architecture
 
 Compose injecte les variables dans le conteneur. L’application ne lit aucun fichier de secrets. Conserver la configuration locale du projet et éviter d’afficher la configuration résolue.
@@ -208,6 +229,8 @@ Compose injecte les variables dans le conteneur. L’application ne lit aucun fi
 | Variable du backend | Valeur ou origine |
 |---|---|
 | `APP_ENV` | `production` par défaut, documentation désactivée. Le complément choisit `development`. |
+| `ACTIVITY_MODE` | `disabled` par défaut, `direct` réservé aux sources isolées vérifiées |
+| `ACTIVITY_DIRECT_IPS` | Liste vide par défaut. IP hôtes exactes, sans réseau, zone, port, nom DNS ni joker. |
 | `DB_HOST`, `DB_PORT` | `database` et `5432` sur `db_internal` |
 | `DB_NAME` | Nom de la base du projet, par défaut `dnsfilter` |
 | `DB_USER` | Seul `dns_backend` est accepté |
@@ -218,6 +241,7 @@ Compose injecte les variables dans le conteneur. L’application ne lit aucun fi
 - `app/health.py` sépare disponibilité HTTP et accès SQL. Seule la seconde sonde emprunte une connexion. Les erreurs publiques restent génériques.
 - `app/auth/routes.py` expose la connexion et la déconnexion. `service.py` limite les tentatives et vérifie le mot de passe. `sessions.py` gère les sessions de 900 secondes fixes avec le pool `dns_backend`. `dependencies.py` fournit les contrôles d’identité et de rôle pour les routes administratives.
 - `app/stats/` sépare la route HTTP, la requête agrégée et le modèle Pydantic qui contrôle les compteurs et calcule le taux.
+- `app/activity/` contrôle la source, lit un instantané limité à cette IP et valide la réponse personnelle.
 - `app/admin/routes.py` protège le routeur commun et réutilise les lecteurs de `dashboard.py` et `logs.py`. `list_models.py` et `lists.py` gèrent les listes, `domain_models.py` et `domains.py` leurs domaines. `exceptions.py`, `groups.py` et `clients.py` regroupent les modèles, les règles et les requêtes de chaque ressource.
 
 Le conteneur de développement utilise un utilisateur non privilégié et un système de fichiers en lecture seule. Le serveur ignore les en-têtes de transfert et aucune origine CORS n’est autorisée explicitement. Voir les [décisions techniques](docs/DECISIONS.md).
@@ -233,10 +257,10 @@ docker compose @compose run --rm --no-deps backend-tests tests/integration.py
 
 Le premier lancement de Pytest vérifie la configuration, les sondes, les statistiques, les erreurs, le cycle de vie, OpenAPI, les identifiants, Argon2id, les refus de la CLI et la confidentialité des sessions avec des paramètres fictifs. L’indisponibilité est reproduite sur le port 1 du conteneur de test.
 
-Le second lancement vérifie les lectures publiques et le refus des lectures administratives sans jeton via `web_internal`. Il contrôle les 31 opérations sur 21 chemins OpenAPI et le Bearer pour l’administration et la déconnexion. Il nécessite PostgreSQL disponible. Reconstruire les images concernées après modification du code.
+Le second lancement attend le refus de l’activité personnelle sur le réseau partagé. Il vérifie les lectures publiques et le refus des lectures administratives sans jeton via `web_internal`. Il contrôle les 32 opérations sur 22 chemins OpenAPI et le Bearer pour l’administration et la déconnexion. Il nécessite PostgreSQL disponible. Reconstruire les images concernées après modification du code.
 
 Le script `tests/run-postgres.ps1` peut aussi être lancé seul, sans Compose ni fichier de secrets. Il démarre PostgreSQL 17 en mémoire, sans réseau externe ni port publié. Les connexions TCP utilisent SCRAM avec des identifiants fictifs. Il exécute le lanceur de migrations sur une base neuve et une base en 001, contrôle l’absence de mots de passe en clair dans les traces de rotation, vérifie les échecs et les droits, puis teste l’import et les décisions du proxy avec ses modules montés en lecture seule.
 
-Les lectures administratives et les créations de comptes utilisent une copie par scénario. Un pseudo-terminal Linux permet de tester la commande réelle et la désactivation de l’écho. Une connexion distincte sous `dns_backend` permet de vérifier le mot de passe fictif. Seule la base des tests statistiques accorde le droit de créer des tables temporaires à `dns_backend`. Enfin, le script rejoue les quatre tests HTTP contre une API éphémère sur la même boucle locale et arrête les conteneurs de test.
+Les lectures administratives et les créations de comptes utilisent une copie par scénario. Un pseudo-terminal Linux permet de tester la commande réelle et la désactivation de l’écho. Une connexion distincte sous `dns_backend` permet de vérifier le mot de passe fictif. Seule la base des tests statistiques accorde le droit de créer des tables temporaires à `dns_backend`. Enfin, le script rejoue les cinq tests HTTP contre une API éphémère sur la même boucle locale et arrête les conteneurs de test.
 
 `tests/auth/postgres_http.py` crée un administrateur fictif par CLI et lance Uvicorn deux fois sur la même copie isolée. Il vérifie la révocation, la persistance de la seconde session, son expiration contrôlée et l’accès public. Les tests PostgreSQL couvrent aussi deux créations CLI concurrentes, les quotas et l’annulation au `COMMIT` d’une création ou d’une révocation de session. `tests/admin/postgres_routes.py` vérifie les accès réels aux deux lectures, les données renvoyées, la concurrence et les erreurs SQL. `tests/admin/postgres_lists.py` couvre le CRUD réel, les conflits et les cascades sur des copies jetables. `tests/admin/postgres_domains.py` vérifie les domaines et les décisions du module DNS monté en lecture seule. Les scénarios `postgres_exceptions.py`, `postgres_groups.py` et `postgres_clients.py` vérifient les effets croisés sur le filtrage, les écritures concurrentes et les annulations au `COMMIT`.

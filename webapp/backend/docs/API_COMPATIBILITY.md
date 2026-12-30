@@ -8,7 +8,7 @@ Consulter la version analysée depuis la racine du dépôt, sans changer de bran
 git show ebadb30:webapp/frontend/API-CONTRACT.md
 ```
 
-Le contrat compare Angular au backend publié `4497c65`. Après la phase 9, FastAPI expose 29 des 30 opérations Angular. Seule `GET /api/me/activity` reste à développer. Avec les deux sondes hors contrat, OpenAPI compte 31 opérations sur 21 chemins.
+La version du contrat citait le backend `4497c65`. Les 30 opérations métier sont maintenant implémentées. Avec les deux sondes hors contrat, OpenAPI compte 32 opérations sur 22 chemins. L’activité personnelle reste fermée par défaut.
 
 ## Lecture de la matrice
 
@@ -24,7 +24,7 @@ Le contrat compare Angular au backend publié `4497c65`. Après la phase 9, Fast
 | POST | `/api/auth/login` | Public | 2D | Appel codé | Implémenté | Réussis | Validée sur VM |
 | POST | `/api/auth/logout` | Bearer valide | 2E | Appel codé | Implémenté | Réussis | Validée sur VM |
 | GET | `/api/public/stats` | Public | 3 | Appel codé | Implémenté | Réussis | Validée sur VM |
-| GET | `/api/me/activity` | IP source | 5 | Appel codé | Absent | Absents | Non testée |
+| GET | `/api/me/activity` | IP source | 5 | Appel codé | Implémenté, fermé par défaut | Réussis | Deux postes réels à vérifier |
 | GET | `/api/admin/stats` | ADMIN | 4A / 4B | Appel codé | Implémenté | Réussis | Validée sur VM |
 | GET | `/api/admin/logs` | ADMIN | 4A / 4B | Appel codé | Implémenté | Réussis | Validée sur VM |
 | GET | `/api/admin/lists` | ADMIN | 6A | Appel codé | Implémenté | Réussis | Validée sur VM |
@@ -36,6 +36,16 @@ Le contrat compare Angular au backend publié `4497c65`. Après la phase 9, Fast
 | DELETE | `/api/admin/lists/{id}/domains/{domain_id}` | ADMIN | 6B | Appel codé | Implémenté | Réussis | Validée sur VM |
 | POST | `/api/admin/lists/{id}/import/preview` | ADMIN | 7A | Appel codé | Implémenté | Réussis | Validée sur VM |
 | POST | `/api/admin/lists/{id}/import` | ADMIN | 7B | Appel codé | Implémenté | Réussis | Validée sur VM |
+
+## Activité personnelle
+
+Les fichiers de cette fonctionnalité et le contrat sont identiques sur `origin/feature/frontend` (`ebadb30`) et `origin/develop` (`9ffb45e`). Sous Node, `MyActivityService.getActivity` et `toActivity` ont traité les réponses d’Uvicorn et PostgreSQL 17 jetables via un adaptateur HTTP. Deux sources autorisées ont obtenu des historiques distincts. Une troisième a reçu `403`. Les en-têtes de transfert ont été refusés et un sélecteur d’adresse a reçu `422`.
+
+`ActivityHistory` avec les signaux Angular a filtré localement les domaines et les décisions, paginé par 10 et réinitialisé la page sans appel supplémentaire. La recherche porte sur les 100 décisions reçues au maximum. Le taux est recalculé par Angular à partir des compteurs complets, sur 24 heures à titre provisoire.
+
+La source est contrôlée en premier (`403`), puis l’absence de paramètres et de corps (`422`). OpenAPI décrit pour `403`, `422`, `500` et `503` un objet JSON avec le seul champ texte `detail`.
+
+Sans trafic, l’API conserve le profil et renvoie `200`, des zéros et `logs: []`, sans `block_rate`. Le portail tolère aussi `204`, que le serveur n’émet pas. Restent à valider le navigateur et la concordance des sources HTTP et DNS sur plusieurs postes. Voir les [conditions d’ouverture](../README.md#conditions-douverture).
 
 ## Vérifications sur `ebadb30`
 
@@ -75,7 +85,7 @@ En phase 4A, les fonctions TypeScript `toDashboard` et `readPage` du même commi
 
 ## Phase 9 — 15 appels Angular
 
-Le contrat et le code Angular administratif sont identiques sur `origin/feature/frontend` (`ebadb30`) et `origin/develop` (`9ffb45e`). Sous Node, `HttpAdminExceptionsService`, `HttpAdminGroupsService` et `HttpAdminClientsService` ont exercé les 15 opérations avec leurs modèles et RxJS 7.8.2. Un adaptateur remplaçait `HttpClient` pour joindre Uvicorn et PostgreSQL 17 jetables. La recette dans le portail reste à faire.
+Le contrat et le code Angular administratif sont identiques sur `origin/feature/frontend` (`ebadb30`) et `origin/develop` (`9ffb45e`). Sous Node, `HttpAdminExceptionsService`, `HttpAdminGroupsService` et `HttpAdminClientsService` ont exercé les 15 opérations avec leurs modèles et RxJS 7.8.2. Un adaptateur remplaçait `HttpClient` pour joindre Uvicorn et PostgreSQL 17 jetables. La recette fonctionnelle dans le portail sur Debian a ensuite confirmé les parcours de gestion. La mention « Parcours sur VM » couvre les usages rapportés, sans attester chaque variante ni la concurrence du proxy.
 
 **Contrôles de compatibilité 9D** — Les trois services ont rejoué les 15 appels sous Node. Les validateurs ont accepté le nom de 255 points de code et les adresses canoniques. Les requêtes réelles ont confirmé le refus du nom à 256 (`422`), la priorité de la fiche absente (`404`) et les conflits d’affectation ou d’IP (`409`). Les corps d’erreur conservent le seul champ `detail`.
 
@@ -85,21 +95,21 @@ Le contrat et le code Angular administratif sont identiques sur `origin/feature/
 
 | Méthode | Chemin | Accès | Phase | Frontend | Backend | Tests API | Intégration |
 |---|---|---|---|---|---|---|---|
-| GET | `/api/admin/exceptions` | ADMIN | 9A | Appel codé | Implémenté | Réussis | Non testée |
-| POST | `/api/admin/exceptions` | ADMIN | 9A | Appel codé | Implémenté | Réussis | Non testée |
-| PATCH | `/api/admin/exceptions/{id}` | ADMIN | 9A | Appel codé | Implémenté | Réussis | Non testée |
-| DELETE | `/api/admin/exceptions/{id}` | ADMIN | 9A | Appel codé | Implémenté | Réussis | Non testée |
-| GET | `/api/admin/groups` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Non testée |
-| POST | `/api/admin/groups` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Non testée |
-| PATCH | `/api/admin/groups/{id}` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Non testée |
-| DELETE | `/api/admin/groups/{id}` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Non testée |
-| GET | `/api/admin/groups/{group_id}/lists` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Non testée |
-| PUT | `/api/admin/groups/{group_id}/lists/{list_id}` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Non testée |
-| DELETE | `/api/admin/groups/{group_id}/lists/{list_id}` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Non testée |
-| GET | `/api/admin/clients` | ADMIN | 9C | Appel codé | Implémenté | Réussis | Non testée |
-| POST | `/api/admin/clients` | ADMIN | 9C | Appel codé | Implémenté | Réussis | Non testée |
-| PATCH | `/api/admin/clients/{id}` | ADMIN | 9C | Appel codé | Implémenté | Réussis | Non testée |
-| DELETE | `/api/admin/clients/{id}` | ADMIN | 9C | Appel codé | Implémenté | Réussis | Non testée |
+| GET | `/api/admin/exceptions` | ADMIN | 9A | Appel codé | Implémenté | Réussis | Parcours sur VM |
+| POST | `/api/admin/exceptions` | ADMIN | 9A | Appel codé | Implémenté | Réussis | Parcours sur VM |
+| PATCH | `/api/admin/exceptions/{id}` | ADMIN | 9A | Appel codé | Implémenté | Réussis | Non confirmée |
+| DELETE | `/api/admin/exceptions/{id}` | ADMIN | 9A | Appel codé | Implémenté | Réussis | Parcours sur VM |
+| GET | `/api/admin/groups` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Parcours sur VM |
+| POST | `/api/admin/groups` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Parcours sur VM |
+| PATCH | `/api/admin/groups/{id}` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Parcours sur VM |
+| DELETE | `/api/admin/groups/{id}` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Parcours sur VM |
+| GET | `/api/admin/groups/{group_id}/lists` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Parcours sur VM |
+| PUT | `/api/admin/groups/{group_id}/lists/{list_id}` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Parcours sur VM |
+| DELETE | `/api/admin/groups/{group_id}/lists/{list_id}` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Non confirmée |
+| GET | `/api/admin/clients` | ADMIN | 9C | Appel codé | Implémenté | Réussis | Parcours sur VM |
+| POST | `/api/admin/clients` | ADMIN | 9C | Appel codé | Implémenté | Réussis | Parcours sur VM |
+| PATCH | `/api/admin/clients/{id}` | ADMIN | 9C | Appel codé | Implémenté | Réussis | Parcours sur VM |
+| DELETE | `/api/admin/clients/{id}` | ADMIN | 9C | Appel codé | Implémenté | Réussis | Parcours sur VM |
 
 ## Renouvellement facultatif
 

@@ -138,6 +138,7 @@ def test_logout_and_admin_operations_require_bearer(client):
     assert (scheme["type"], scheme["scheme"]) == ("http", "bearer")
     expected = {
         "/api/health/live": {"get"}, "/api/health/ready": {"get"}, "/api/public/stats": {"get"},
+        "/api/me/activity": {"get"},
         "/api/auth/login": {"post"}, PATH: {"post"},
         "/api/admin/stats": {"get"}, "/api/admin/logs": {"get"},
         "/api/admin/lists": {"get", "post"}, "/api/admin/lists/{id}": {"patch", "delete"},

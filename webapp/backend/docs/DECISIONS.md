@@ -1,6 +1,6 @@
 # Vigie DNS — Décisions techniques
 
-Le [backend FastAPI](../README.md) fournit la connexion et la déconnexion des administrateurs, les statistiques publiques, le tableau de bord, les journaux, la gestion des listes, domaines, exceptions, groupes et clients IP ainsi que deux sondes techniques. La [matrice API](API_COMPATIBILITY.md) distingue les tests backend de l’intégration Angular. Les choix ci-dessous couvrent aussi les phases futures.
+Le [backend FastAPI](../README.md) fournit la connexion et la déconnexion des administrateurs, les statistiques publiques, l’activité personnelle sous condition réseau, le tableau de bord, les journaux, la gestion des listes, domaines, exceptions, groupes et clients IP ainsi que deux sondes techniques. La [matrice API](API_COMPATIBILITY.md) distingue les tests backend de l’intégration Angular. Les choix ci-dessous couvrent aussi les phases futures.
 
 ## Décisions retenues côté backend
 
@@ -87,9 +87,21 @@ Le délai de réception exclut l’analyse et la transaction. L’acquisition d�
 
 **Référence disparue (F04, ouverte).** `log_query` ouvre une autre transaction. Si le groupe ou la liste a disparu, la nouvelle insertion peut échouer avec `23503`. `ON DELETE SET NULL` conserve seulement les journaux antérieurs. [Le résolveur](../../../dns-proxy/proxy.py) répond alors `SERVFAIL` et sa trace peut inclure IP, domaine et diagnostic. Prévoir côté proxy une reprise limitée aux références disparues en conservant les noms historiques, puis assainir les traces. Un instantané de décision ne règle pas cette seconde course.
 
+## Activité personnelle
+
+**Confidentialité du proxy DNS (P2-01, ouverte).** Les deux serveurs UDP et TCP de [proxy.py](../../../dns-proxy/proxy.py) utilisent le `DNSLogger` par défaut de `dnslib` 0.9.25. Les traces ordinaires `Request` et `Reply` associent adresse IP et domaine, même sans erreur. Elles sont distinctes des données de `query_logs` et des traces d’exception de F04. Avant intégration, revoir avec Hugo la minimisation, les accès et la rétention des sorties du proxy, puis contrôler les deux transports avec des données fictives.
+
+- **Fermeture par défaut** — `ACTIVITY_MODE=disabled` ou l’absence de liste d’adresses donne `403` avant tout emprunt SQL. La vérification est identique en développement. La source provient exclusivement du pair ASGI avec Uvicorn lancé sous `--no-proxy-headers`. La présence de `Forwarded`, `Via`, `X-Real-IP` ou `X-Forwarded-*` interdit le mode direct. Aucun en-tête ne sert à sélectionner une IP.
+- **Réception HTTP** — Le refus de source (`403`) prime sur les défauts de requête (`422`). Pour un pair autorisé, refuser les paramètres, tout `Transfer-Encoding` ou un `Content-Length` autre qu’un unique `0` si présent. Sans corps attendu, une seconde suffit pour confirmer la fin du flux ASGI. Toute donnée reçue, interruption ou expiration interrompt le traitement avant SQL avec la même erreur générique, si la connexion permet encore une réponse.
+- **Preuve externe** — Le mode direct exige une liste fermée d’hôtes individuellement vérifiés. Une IP privée n’a aucun privilège. Les boucles locales, adresses non spécifiées, multicast, réservées ou de lien local sont refusées. Une affectation dans `clients` choisit une politique DNS, elle n’authentifie personne. Le backend ne détecte pas un NAT silencieux, un tunnel ou une réattribution DHCP. Sans preuve d’exclusivité pour toute la période, maintenir le refus. Voir les [prérequis réseau](../README.md#conditions-douverture).
+- **Mandataires** — Le déploiement derrière Nginx nécessite un travail commun avant ouverture. Identifier chaque intermédiaire, limiter les connexions au serveur de confiance, écraser les indications fournies par le navigateur, contrôler la provenance côté ASGI et tester l’absence de chemin direct concurrent. Autoriser l’IP du mandataire exposerait son historique partagé.
+- **Lecture** — Une instruction paramétrée sur `dns_backend` utilise l’égalité exacte `INET` pour la fiche et les décisions. Le groupe actuel est celui de la fiche ou, à défaut, le groupe par défaut. Un groupe introuvable produit `500`. Une réaffectation ne modifie pas les décisions passées. Seuls l’horodatage UTC, le domaine (racine `.`), le type et la décision sont projetés pour chaque ligne.
+- **Fenêtre provisoire** — Même intervalle `[T − 24 h, T[` et même taux que la vue publique. Les compteurs portent sur toute la fenêtre. Seul l’historique est borné à 100 lignes, triées par horodatage puis ID décroissants. Un seul instantané évite le mélange de configurations pendant la lecture. Il ne corrige pas les anomalies F01, F04 ou F05.
+- **Absence de trafic** — Renvoyer le profil avec des zéros et une liste vide, sans taux. Le `204` toléré par le portail reste inutilisé. Les refus et échecs restent génériques et sans historique.
+
 ## Propositions à valider
 
-- **Activité** — Limiter l’historique aux 100 dernières lignes sur la période autorisée. Refuser avec `403` si la source ne peut être isolée.
+- **Confidentialité** — Confirmer la fenêtre personnelle de 24 heures, la durée de conservation des journaux, les conditions d’exclusivité et la procédure de suspension avant toute ouverture réseau.
 - **Traçabilité** — Décider avec l’équipe si un futur audit doit également identifier l’administrateur, en conservant la signification du rôle SQL.
 
 ## Authentification — Choix retenus côté backend

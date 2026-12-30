@@ -1,7 +1,8 @@
-from typing import Literal
+from ipaddress import IPv4Address, IPv6Address, ip_address
+from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, ValidationError, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class DatabaseSettings(BaseSettings):
@@ -25,6 +26,20 @@ class DatabaseSettings(BaseSettings):
 class Settings(DatabaseSettings):
     app_env: Literal["development", "production"] = "production"
     db_user: Literal["dns_backend"]
+    activity_mode: Literal["disabled", "direct"] = "disabled"
+    activity_direct_ips: Annotated[frozenset[IPv4Address | IPv6Address], NoDecode] = Field(
+        default_factory=frozenset, repr=False,
+    )
+
+    @field_validator("activity_direct_ips", mode="before")
+    @classmethod
+    def parse_direct_ips(cls, value):
+        if not value:
+            return frozenset()
+        if not isinstance(value, str) or "%" in value:
+            raise ValueError("Adresses hôtes attendues")
+        # Pas de plages, de noms DNS ou de valeur générique.
+        return frozenset(ip_address(host.strip()) for host in value.split(","))
 
 
 def load_settings() -> Settings:

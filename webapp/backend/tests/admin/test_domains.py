@@ -96,7 +96,7 @@ def test_read_failure(admin, caplog, error, status):
 
 def test_openapi(admin):
     paths = admin.app.openapi()["paths"]
-    assert len(paths) == 21 and sum(map(len, paths.values())) == 31
+    assert len(paths) == 22 and sum(map(len, paths.values())) == 32
     base = "/api/admin/lists/{id}/domains"
     params = paths[base]["get"]["parameters"]
     assert {p["name"] for p in params if p["required"]} == {"limit", "offset", "id"}
