@@ -5,8 +5,9 @@ from itertools import batched
 from psycopg import Connection
 from psycopg.rows import dict_row
 
+from .configuration import InvalidChange
 from .list_models import DnsList, ListType
-from .lists import InvalidChange, ListConflict, ListNotFound
+from .lists import ListConflict, ListNotFound
 
 
 def replace_domains(

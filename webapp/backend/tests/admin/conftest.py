@@ -1,5 +1,6 @@
 import secrets
-from unittest.mock import MagicMock
+import sys
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -38,3 +39,24 @@ def api():
         token = login.json()["access_token"]
         private.append(token)
         yield client, database, {"Authorization": "Bearer " + token}
+
+
+@pytest.fixture
+def dns(api, monkeypatch):
+    """Module du proxy connecté à la même copie jetable qu'Uvicorn."""
+    monkeypatch.syspath_prepend("/proxy")
+    for key, value in {
+        "DB_HOST": "127.0.0.1", "DB_PORT": "55432", "DB_NAME": api[1],
+        "DB_USER": "dns_proxy", "DB_PASSWORD": "test-dns_proxy",
+        "PGOPTIONS": "-c statement_timeout=3s",
+    }.items():
+        monkeypatch.setenv(key, value)
+    with patch.dict(sys.modules):
+        sys.modules.pop("db", None)
+        import db
+
+        db.init_db()
+        try:
+            yield db
+        finally:
+            db.close_db()

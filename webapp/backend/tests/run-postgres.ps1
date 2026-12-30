@@ -33,7 +33,11 @@ try {
         tests/auth/postgres_cli.py tests/auth/postgres_sessions.py tests/auth/postgres_login.py `
         tests/auth/postgres_http.py tests/admin/postgres_routes.py tests/admin/postgres_lists.py `
         tests/admin/postgres_domains.py tests/admin/postgres_consolidation.py tests/admin/postgres_preview.py `
-        tests/admin/postgres_imports.py
+        tests/admin/postgres_imports.py `
+        tests/admin/postgres_exceptions.py `
+        tests/admin/postgres_groups.py `
+        tests/admin/postgres_clients.py `
+        tests/admin/postgres_configuration.py
 
     $api = Invoke-TestDocker run --rm -d --network "container:$db" `
         -e APP_ENV=development -e DB_HOST=127.0.0.1 -e DB_PORT=55432 -e DB_NAME=stats_test `

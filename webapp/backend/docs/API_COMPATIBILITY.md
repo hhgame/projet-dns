@@ -8,7 +8,7 @@ Consulter la version analysée depuis la racine du dépôt, sans changer de bran
 git show ebadb30:webapp/frontend/API-CONTRACT.md
 ```
 
-Le contrat compare Angular au backend publié `4497c65`. En phase 7C.2, FastAPI expose 14 des 30 opérations Angular. Les 16 autres restent à développer. Les deux sondes de santé sont hors contrat.
+Le contrat compare Angular au backend publié `4497c65`. Après la phase 9, FastAPI expose 29 des 30 opérations Angular. Seule `GET /api/me/activity` reste à développer. Avec les deux sondes hors contrat, OpenAPI compte 31 opérations sur 21 chemins.
 
 ## Lecture de la matrice
 
@@ -34,8 +34,8 @@ Le contrat compare Angular au backend publié `4497c65`. En phase 7C.2, FastAPI 
 | GET | `/api/admin/lists/{id}/domains` | ADMIN | 6B | Appel codé | Implémenté | Réussis | Validée sur VM |
 | POST | `/api/admin/lists/{id}/domains` | ADMIN | 6B | Appel codé | Implémenté | Réussis | Validée sur VM |
 | DELETE | `/api/admin/lists/{id}/domains/{domain_id}` | ADMIN | 6B | Appel codé | Implémenté | Réussis | Validée sur VM |
-| POST | `/api/admin/lists/{id}/import/preview` | ADMIN | 7A | Appel codé | Implémenté | Réussis | Non testée |
-| POST | `/api/admin/lists/{id}/import` | ADMIN | 7B | Appel codé | Implémenté | Réussis | Non testée |
+| POST | `/api/admin/lists/{id}/import/preview` | ADMIN | 7A | Appel codé | Implémenté | Réussis | Validée sur VM |
+| POST | `/api/admin/lists/{id}/import` | ADMIN | 7B | Appel codé | Implémenté | Réussis | Validée sur VM |
 
 ## Vérifications sur `ebadb30`
 
@@ -51,15 +51,17 @@ En phase 6B, les méthodes `getDomains`, `addDomain` et `removeDomain` et les fo
 
 En 6C.2, la recette manuelle du portail en mode `integration` sur Debian a confirmé la gestion des listes et des domaines et les effets DNS sans redémarrage du proxy.
 
-En 7A, `HttpAdminListsService.previewImport` a envoyé sous Node les formulaires sérialisés par `FormData` via un adaptateur HTTP vers Uvicorn. `readImportPreview` a accepté les réponses et les résultats concordent avec `parseDomains` et `demoPreview` sur quatre fichiers fictifs. L’essai en navigateur de l’aperçu reste à faire.
+En 7A, `HttpAdminListsService.previewImport` a envoyé sous Node les formulaires sérialisés par `FormData` via un adaptateur HTTP vers Uvicorn. `readImportPreview` a accepté les réponses et les résultats concordent avec `parseDomains` et `demoPreview` sur quatre fichiers fictifs.
 
-En 7B, le même fichier `File` a été envoyé par `previewImport` puis `replaceDomains` pour une blacklist et une whitelist. Sous Node, les formulaires réels ont été transmis à Uvicorn par un adaptateur HTTP. `readList` a accepté la réponse et `getDomains` a retrouvé les domaines prévisualisés. Recette du remplacement dans le portail à faire.
+En 7B, le même fichier `File` a été envoyé par `previewImport` puis `replaceDomains` pour une blacklist et une whitelist. Sous Node, les formulaires réels ont été transmis à Uvicorn par un adaptateur HTTP. `readList` a accepté la réponse et `getDomains` a retrouvé les domaines prévisualisés.
 
 Pour la confirmation, `group_id` comporte 1 à 16 chiffres ASCII, de 1 à 9 007 199 254 740 991 inclus, avec zéros initiaux possibles. Un format ou une valeur hors limites donne `422`. Un ID valide dont le groupe a disparu ou dont le mode ne correspond plus donne `409`. Le contrat ne permet pas de distinguer ces changements d’une sélection initialement incompatible. Voir les [limites des imports](DECISIONS.md#imports-de-domaines).
 
 En 7C.2, le parcours TypeScript sous Node a été rejoué pour les deux types avec un nom de fichier Unicode contenant un point-virgule. Les deux opérations ont refusé le même nom avec deux-points (`422`). Les [règles du nom de fichier](../README.md#prévisualiser-un-import) sont communes. Un domaine dépassant les bornes avant IDNA donne `invalid_domain` dans l’aperçu (`200`) et `422` à l’ajout ou à la confirmation.
 
 Depuis 6C.1, la création et le renommage sont limités côté backend à 255 points de code après normalisation (`422`). L’alignement Angular reste à convenir. Le [contrôle de la dernière whitelist](DECISIONS.md#gestion-des-listes) peut produire `409` lors d’une désactivation, d’une suppression de liste ou du retrait d’un domaine.
+
+Lors de la recette 7C.3 sur Debian, le portail a prévisualisé et confirmé les imports, détecté les doublons et les fichiers invalides et permis de vérifier le filtrage DNS sans redémarrage.
 
 ## Contrôles historiques sur `5adec12`
 
@@ -73,25 +75,31 @@ En phase 4A, les fonctions TypeScript `toDashboard` et `readPage` du même commi
 
 ## Phase 9 — 15 appels Angular
 
-Les formats des exceptions, groupes, associations et clients servent de cible pour les développements FastAPI.
+Le contrat et le code Angular administratif sont identiques sur `origin/feature/frontend` (`ebadb30`) et `origin/develop` (`9ffb45e`). Sous Node, `HttpAdminExceptionsService`, `HttpAdminGroupsService` et `HttpAdminClientsService` ont exercé les 15 opérations avec leurs modèles et RxJS 7.8.2. Un adaptateur remplaçait `HttpClient` pour joindre Uvicorn et PostgreSQL 17 jetables. La recette dans le portail reste à faire.
+
+**Contrôles de compatibilité 9D** — Les trois services ont rejoué les 15 appels sous Node. Les validateurs ont accepté le nom de 255 points de code et les adresses canoniques. Les requêtes réelles ont confirmé le refus du nom à 256 (`422`), la priorité de la fiche absente (`404`) et les conflits d’affectation ou d’IP (`409`). Les corps d’erreur conservent le seul champ `detail`.
+
+- **Groupes** — Après `trim()`, le backend refuse les mêmes contrôles ASCII que le formulaire et limite les créations et renommages à 255 points de code. Aligner cette borne dans le portail en tenant compte des caractères hors du plan multilingue de base.
+- **Conflits** — Un `409` peut aussi être temporaire lors d’un retrait de whitelist. Pour les clients, le portail présente tout `409` comme un doublon d’IP, y compris si le groupe est inutilisable. Prévoir un message général ou convenir d’un code avec Yasmine avant toute extension du contrat.
+- **Requêtes** — Pour les écritures JSON de configuration, le backend refuse les propriétés répétées ou un corps de plus de 64 Kio avec `422`. Les appels multipart restent inchangés.
 
 | Méthode | Chemin | Accès | Phase | Frontend | Backend | Tests API | Intégration |
 |---|---|---|---|---|---|---|---|
-| GET | `/api/admin/exceptions` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
-| POST | `/api/admin/exceptions` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
-| PATCH | `/api/admin/exceptions/{id}` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
-| DELETE | `/api/admin/exceptions/{id}` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
-| GET | `/api/admin/groups` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
-| POST | `/api/admin/groups` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
-| PATCH | `/api/admin/groups/{id}` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
-| DELETE | `/api/admin/groups/{id}` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
-| GET | `/api/admin/groups/{group_id}/lists` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
-| PUT | `/api/admin/groups/{group_id}/lists/{list_id}` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
-| DELETE | `/api/admin/groups/{group_id}/lists/{list_id}` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
-| GET | `/api/admin/clients` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
-| POST | `/api/admin/clients` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
-| PATCH | `/api/admin/clients/{id}` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
-| DELETE | `/api/admin/clients/{id}` | ADMIN | 9 | Appel codé | Absent | Absents | Non testée |
+| GET | `/api/admin/exceptions` | ADMIN | 9A | Appel codé | Implémenté | Réussis | Non testée |
+| POST | `/api/admin/exceptions` | ADMIN | 9A | Appel codé | Implémenté | Réussis | Non testée |
+| PATCH | `/api/admin/exceptions/{id}` | ADMIN | 9A | Appel codé | Implémenté | Réussis | Non testée |
+| DELETE | `/api/admin/exceptions/{id}` | ADMIN | 9A | Appel codé | Implémenté | Réussis | Non testée |
+| GET | `/api/admin/groups` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Non testée |
+| POST | `/api/admin/groups` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Non testée |
+| PATCH | `/api/admin/groups/{id}` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Non testée |
+| DELETE | `/api/admin/groups/{id}` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Non testée |
+| GET | `/api/admin/groups/{group_id}/lists` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Non testée |
+| PUT | `/api/admin/groups/{group_id}/lists/{list_id}` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Non testée |
+| DELETE | `/api/admin/groups/{group_id}/lists/{list_id}` | ADMIN | 9B | Appel codé | Implémenté | Réussis | Non testée |
+| GET | `/api/admin/clients` | ADMIN | 9C | Appel codé | Implémenté | Réussis | Non testée |
+| POST | `/api/admin/clients` | ADMIN | 9C | Appel codé | Implémenté | Réussis | Non testée |
+| PATCH | `/api/admin/clients/{id}` | ADMIN | 9C | Appel codé | Implémenté | Réussis | Non testée |
+| DELETE | `/api/admin/clients/{id}` | ADMIN | 9C | Appel codé | Implémenté | Réussis | Non testée |
 
 ## Renouvellement facultatif
 

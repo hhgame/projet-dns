@@ -9,7 +9,7 @@ from uuid import uuid4
 import psycopg
 import pytest
 
-from app.admin import domains, lists
+from app.admin import domains, groups, lists
 from tests.admin.postgres_domains import add, page
 from tests.admin.postgres_lists import FIELDS, call
 from tests.postgres_roles import connect, copy_for_writes
@@ -210,6 +210,40 @@ def wait_for_blocked(observer, *connections):
     pytest.fail("Attente de verrou non observée")
 
 
+def test_whitelist_rename_and_dns_log_do_not_deadlock(api, dns):
+    ip, host = "192.0.2.3", "example.org"
+    with (connect("dns_backend", api[1]) as db, connect("dns_backend", api[1]) as editor,
+          ThreadPoolExecutor(2) as workers):
+        db.execute("SET statement_timeout = '2s'")
+        editor.execute("SET statement_timeout = '2s'")
+        db.execute("INSERT INTO clients(ip_address,group_id) SELECT %s,id FROM dns_groups WHERE mode='whitelist'", (ip,))
+        decision = dns.evaluate_query(ip, host)
+        group, original, key = decision[2:5]
+        assert group and key and not decision[0]
+
+        def rename():
+            with editor.transaction():
+                return groups.update(editor, group, {"name": "Campus"})
+
+        with pytest.raises(lists.ListConflict) as conflict, db.transaction():
+            lists.lock_list(db, key)
+            log = workers.submit(dns.log_query, ip, host, "A", *decision)
+            wait_for_writer(db, "dns_proxy")
+            edit = workers.submit(rename)
+            wait_for_blocked(db, editor)
+            # Le groupe attend le journal, lui-même bloqué par cette liste.
+            # Le premier verrou de groupe doit refuser sans fermer le cycle.
+            lists.update_list(db, key, {"enabled": False})
+        assert isinstance(conflict.value.__context__, psycopg.errors.LockNotAvailable)
+        log.result(timeout=5)
+        assert edit.result(timeout=5).name == "Campus"
+        assert db.execute("SELECT group_id,group_name,matched_list_id FROM query_logs").fetchall() == [
+            (group, original, key)
+        ]
+        assert db.execute("SELECT enabled FROM lists WHERE id=%s", (key,)).fetchone() == (True,)
+        assert dns.evaluate_query(ip, host)[2:5] == (group, "Campus", key)
+
+
 def write(db, operation, *args):
     try:
         with db.transaction():
@@ -239,7 +273,9 @@ def test_mixed_whitelist_removals(other_action):
         setup.execute("INSERT INTO group_lists SELECT id,%s FROM dns_groups", (other,))
 
         with setup.transaction():
-            setup.execute("SELECT id FROM dns_groups WHERE id=%s FOR UPDATE", (default,))
+            # Bloquer les deux listes avant le départ. Le verrou de groupe est
+            # désormais sans attente et ne peut plus servir de barrière.
+            setup.execute("SELECT id FROM lists WHERE id IN (%s,%s) FOR UPDATE", (key, other))
             removal = workers.submit(write, first, domains.remove_domain, key, domain_id)
             if other_action == "disable":
                 change = workers.submit(write, second, lists.update_list, other, {"enabled": False})
