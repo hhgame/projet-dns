@@ -163,6 +163,42 @@ def test_last_whitelist_keeps_first_assignment_blocked():
                 writer.execute("INSERT INTO clients(ip_address,group_id) VALUES ('192.0.2.9',%s)", (group,))
 
 
+def wait_for_writer(db, role):
+    """Attendre le blocage d'une connexion du proxy ou d'Uvicorn par cette transaction."""
+    deadline = monotonic() + 3
+    while monotonic() < deadline:
+        db.execute("SELECT pg_stat_clear_snapshot()")
+        if db.execute("""
+            SELECT EXISTS (
+                SELECT FROM pg_stat_activity WHERE datname=current_database() AND usename=%s
+                AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+            )
+        """, (role,)).fetchone()[0]:
+            return
+        sleep(0.01)
+    pytest.fail("Aucune attente de verrou de l'écriture concurrente")
+
+
+def test_last_whitelist_does_not_deadlock_dns_log(proxy_db):
+    proxy, db = proxy_db
+    ip, host = "192.0.2.3", "example.org"
+    db.execute("INSERT INTO clients(ip_address,group_id) SELECT %s,id FROM dns_groups WHERE mode='whitelist'", (ip,))
+    decision = proxy.evaluate_query(ip, host)
+    group, key = decision[2], decision[4]
+    assert group and key and not decision[0]
+    with ThreadPoolExecutor(1) as worker:
+        with pytest.raises(lists.ListConflict), db.transaction():
+            # Intercaler le journal après le verrou de liste. PostgreSQL a
+            # déjà contrôlé sa FK vers le groupe quand il attend la liste.
+            lists.lock_list(db, key)
+            pending = worker.submit(proxy.log_query, ip, host, "A", *decision)
+            wait_for_writer(db, "dns_proxy")
+            lists.update_list(db, key, {"enabled": False})
+        pending.result(timeout=4)
+    assert db.execute("SELECT group_id, matched_list_id FROM query_logs").fetchall() == [(group, key)]
+    assert proxy.evaluate_query(ip, host) == decision
+
+
 def wait_for_blocked(observer, *connections):
     """Attendre une contention constatée par PostgreSQL, pas un délai supposé."""
     deadline = monotonic() + 3

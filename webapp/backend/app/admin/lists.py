@@ -1,6 +1,7 @@
 """Accès aux listes. Les écritures s'exécutent dans la transaction de la route."""
 
 from psycopg import Connection
+from psycopg.errors import LockNotAvailable
 from psycopg.rows import dict_row
 from pydantic import ValidationError
 
@@ -77,7 +78,9 @@ def protect_last_whitelist(db: Connection, list_id: int) -> None:
     """, (list_id,))
     # Sans alternative, bloquer aussi les nouvelles affectations par clé
     # étrangère, puis vérifier les clients sur un instantané frais.
-    at_risk = db.execute("""
+    # Un journal peut déjà référencer le groupe et attendre la liste verrouillée
+    # ici. Ne pas attendre en sens inverse lors du passage à FOR UPDATE.
+    query = """
         SELECT g.id FROM dns_groups g JOIN group_lists gl ON gl.group_id = g.id
         WHERE gl.list_id = %(id)s AND g.mode = 'whitelist'
           AND EXISTS (SELECT 1 FROM domains WHERE list_id = %(id)s)
@@ -87,8 +90,12 @@ def protect_last_whitelist(db: Connection, list_id: int) -> None:
                 AND l.list_type = 'whitelist' AND l.enabled
                 AND EXISTS (SELECT 1 FROM domains WHERE list_id = l.id)
           )
-        ORDER BY g.id FOR UPDATE OF g
-    """, {"id": list_id}).fetchall()
+        ORDER BY g.id FOR UPDATE OF g NOWAIT
+    """
+    try:
+        at_risk = db.execute(query, {"id": list_id}).fetchall()
+    except LockNotAvailable:
+        raise ListConflict from None
     if at_risk and db.execute("""
         SELECT 1 FROM dns_groups g WHERE g.id = ANY(%s)
           AND (g.is_default OR EXISTS (SELECT 1 FROM clients WHERE group_id = g.id))

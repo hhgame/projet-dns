@@ -8,7 +8,7 @@ Consulter la version analysée depuis la racine du dépôt, sans changer de bran
 git show ebadb30:webapp/frontend/API-CONTRACT.md
 ```
 
-Le contrat compare Angular au backend publié `4497c65`. En phase 7A, FastAPI expose 13 des 30 opérations Angular. Les 17 autres restent à développer. Les deux sondes de santé sont hors contrat.
+Le contrat compare Angular au backend publié `4497c65`. En phase 7C.2, FastAPI expose 14 des 30 opérations Angular. Les 16 autres restent à développer. Les deux sondes de santé sont hors contrat.
 
 ## Lecture de la matrice
 
@@ -35,7 +35,7 @@ Le contrat compare Angular au backend publié `4497c65`. En phase 7A, FastAPI ex
 | POST | `/api/admin/lists/{id}/domains` | ADMIN | 6B | Appel codé | Implémenté | Réussis | Validée sur VM |
 | DELETE | `/api/admin/lists/{id}/domains/{domain_id}` | ADMIN | 6B | Appel codé | Implémenté | Réussis | Validée sur VM |
 | POST | `/api/admin/lists/{id}/import/preview` | ADMIN | 7A | Appel codé | Implémenté | Réussis | Non testée |
-| POST | `/api/admin/lists/{id}/import` | ADMIN | 7B | Appel codé | Absent | Absents | Non testée |
+| POST | `/api/admin/lists/{id}/import` | ADMIN | 7B | Appel codé | Implémenté | Réussis | Non testée |
 
 ## Vérifications sur `ebadb30`
 
@@ -52,6 +52,12 @@ En phase 6B, les méthodes `getDomains`, `addDomain` et `removeDomain` et les fo
 En 6C.2, la recette manuelle du portail en mode `integration` sur Debian a confirmé la gestion des listes et des domaines et les effets DNS sans redémarrage du proxy.
 
 En 7A, `HttpAdminListsService.previewImport` a envoyé sous Node les formulaires sérialisés par `FormData` via un adaptateur HTTP vers Uvicorn. `readImportPreview` a accepté les réponses et les résultats concordent avec `parseDomains` et `demoPreview` sur quatre fichiers fictifs. L’essai en navigateur de l’aperçu reste à faire.
+
+En 7B, le même fichier `File` a été envoyé par `previewImport` puis `replaceDomains` pour une blacklist et une whitelist. Sous Node, les formulaires réels ont été transmis à Uvicorn par un adaptateur HTTP. `readList` a accepté la réponse et `getDomains` a retrouvé les domaines prévisualisés. Recette du remplacement dans le portail à faire.
+
+Pour la confirmation, `group_id` comporte 1 à 16 chiffres ASCII, de 1 à 9 007 199 254 740 991 inclus, avec zéros initiaux possibles. Un format ou une valeur hors limites donne `422`. Un ID valide dont le groupe a disparu ou dont le mode ne correspond plus donne `409`. Le contrat ne permet pas de distinguer ces changements d’une sélection initialement incompatible. Voir les [limites des imports](DECISIONS.md#imports-de-domaines).
+
+En 7C.2, le parcours TypeScript sous Node a été rejoué pour les deux types avec un nom de fichier Unicode contenant un point-virgule. Les deux opérations ont refusé le même nom avec deux-points (`422`). Les [règles du nom de fichier](../README.md#prévisualiser-un-import) sont communes. Un domaine dépassant les bornes avant IDNA donne `invalid_domain` dans l’aperçu (`200`) et `422` à l’ajout ou à la confirmation.
 
 Depuis 6C.1, la création et le renommage sont limités côté backend à 255 points de code après normalisation (`422`). L’alignement Angular reste à convenir. Le [contrôle de la dernière whitelist](DECISIONS.md#gestion-des-listes) peut produire `409` lors d’une désactivation, d’une suppression de liste ou du retrait d’un domaine.
 

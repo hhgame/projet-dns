@@ -18,6 +18,28 @@ def test_normalization(value, expected):
     assert normalize_domain(value) == expected
 
 
+def test_idna_input_limits_before_conversion(monkeypatch):
+    # Les traits d'union conditionnels disparaissent dans le codec IDNA.
+    label = "a" + "\u00ad" * 127
+    boundary = "。".join([label] * 3 + [label[:-3]])
+    assert len(boundary) == 512
+    assert normalize_domain(f" {boundary}... ") == "a.a.a.a"
+
+    def forbidden(*_):
+        pytest.fail("Conversion IDNA appelée sur un candidat hors limite")
+
+    monkeypatch.setattr("encodings.idna.ToASCII", forbidden)
+    for candidate in (label + "\u00ad", boundary + "\u00ad", "界" * 256):
+        with pytest.raises(ValueError, match="trop long"):
+            normalize_domain(candidate)
+
+
+def test_individual_idna_limit(admin):
+    response = admin.post(PATH, json={"domain": "a" + "\u00ad" * 128})
+    assert response.status_code == 422
+    admin.app.state.pool.connection.assert_not_called()
+
+
 @pytest.mark.parametrize("value", [
     None, 42, False, [], "", "   ", ".", "..", ".example", "a..b", "two names",
     "https://private.example", "a/b", "foo:80", "*", "a_b", "a-.org", "-a.org",
@@ -74,7 +96,7 @@ def test_read_failure(admin, caplog, error, status):
 
 def test_openapi(admin):
     paths = admin.app.openapi()["paths"]
-    assert len(paths) == 12 and sum(map(len, paths.values())) == 15
+    assert len(paths) == 13 and sum(map(len, paths.values())) == 16
     base = "/api/admin/lists/{id}/domains"
     params = paths[base]["get"]["parameters"]
     assert {p["name"] for p in params if p["required"]} == {"limit", "offset", "id"}

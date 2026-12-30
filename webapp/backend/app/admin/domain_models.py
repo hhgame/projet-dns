@@ -8,6 +8,9 @@ from .list_models import STRICT
 from .schema import PAGE_SIZE, PageQuery
 
 LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+IDNA_DOTS = re.compile(r"[.\u3002\uff0e\uff61]")
+MAX_INPUT_DOMAIN = 512
+MAX_INPUT_LABEL = 128
 
 
 def canonical_domain(value: str) -> str:
@@ -17,9 +20,13 @@ def canonical_domain(value: str) -> str:
 
 
 def normalize_domain(value: str) -> str:
-    # Même ordre de traitement que dns-proxy/import_lists.py, sans dépendance au proxy.
+    # Borner le travail du codec avant Punycode, en laissant une marge pour
+    # les caractères combinés ou supprimés par IDNA. Les bornes DNS suivent.
+    value = value.strip().rstrip(".")
+    if len(value) > MAX_INPUT_DOMAIN or any(len(label) > MAX_INPUT_LABEL for label in IDNA_DOTS.split(value)):
+        raise ValueError("Domaine trop long")
     try:
-        ascii_name = value.strip().rstrip(".").encode("idna").decode("ascii").lower()
+        ascii_name = value.encode("idna").decode("ascii").lower()
     except UnicodeError:
         raise ValueError("Domaine internationalisé invalide") from None
     return canonical_domain(ascii_name)

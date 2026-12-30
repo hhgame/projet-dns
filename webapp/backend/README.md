@@ -98,7 +98,7 @@ Le formulaire de création exige `name`, `list_type` (`blacklist` ou `whitelist`
 
 Un PATCH peut envoyer le formulaire ou uniquement les champs modifiés, par exemple `{"enabled":false}`. Pour revenir à une provenance locale, envoyer `{"source_type":"local","source_url":null}`. Une liste absente donne `404`, un doublon ou un [conflit de configuration](docs/DECISIONS.md#gestion-des-listes) donne `409` et une saisie invalide donne `422`.
 
-La désactivation, la suppression d’une whitelist ou le retrait de son dernier domaine renvoie `409` si un groupe par défaut ou affecté à un client perdrait sa dernière whitelist active et non vide. Prévoir une autre whitelist utilisable avant le retrait.
+La désactivation, la suppression d’une whitelist ou le retrait de son dernier domaine renvoie `409` si un groupe par défaut ou affecté à un client perdrait sa dernière whitelist active et non vide. Prévoir une autre whitelist utilisable avant le retrait. Un verrou concurrent lors de ce contrôle peut aussi provoquer un `409` temporaire. Actualiser avant de réessayer.
 
 ## Domaines d’une liste
 
@@ -112,13 +112,34 @@ Ces trois opérations exigent un Bearer et le rôle `ADMIN`. Les réponses porte
 
 Une page vide conserve le total filtré. Après écriture, `domain_count` compte toute la liste. Une liste absente ou un domaine absent de cette liste donne `404`. Un doublon dans la même liste ou la perte de la [dernière whitelist utilisable](docs/DECISIONS.md#gestion-des-listes) donne `409`. Une saisie invalide donne `422`.
 
+Pour l’ajout individuel et les deux opérations d’import, le serveur retire les espaces externes et les points finaux, puis vérifie la taille avant IDNA. Le maximum est de 512 points de code Unicode par nom et 128 par label. Après conversion, les limites DNS restent de 253 caractères ASCII au total et 63 par label.
+
 ## Prévisualiser un import
 
 `POST /api/admin/lists/{id}/import/preview` exige une session Bearer de rôle `ADMIN`. Envoyer en `multipart/form-data` uniquement le fichier non vide `file` (1 Mio maximum) et le texte `list_type` (`blacklist` ou `whitelist`). Le corps complet est limité à 1 040 Kio. Utiliser du texte UTF-8 avec ou sans BOM, des noms simples ou des lignes `hosts` IPv4/IPv6. Les alias sont acceptés et `#` introduit un commentaire.
 
+Les deux routes retirent le chemin Windows ou Unix et les espaces ASCII aux extrémités du nom final. Un nom vide, `.`, `..`, un deux-points ou un caractère non imprimable entraîne un `422`, y compris un retour à la ligne décodé depuis `%0A` ou `%0D`. Renommer par exemple `liste-10:30.txt` en `liste-10-30.txt`. Laisser le navigateur produire le séparateur et les en-têtes du formulaire. Les paramètres multipart répétés ou ambigus sont refusés.
+
 Le `200` contient `valid_count` (noms uniques), `duplicate_count`, `error_count`, `sample` (8 premiers noms triés), `errors` (20 premières erreurs) et `groups` (groupes du même mode). Un nom invalide donne `invalid_domain` avec son numéro de ligne. Un encodage illisible donne uniquement `invalid_encoding` avec `line: null` et aucun domaine. Ces erreurs d’analyse restent en `200`.
 
-Liste absente `404`, type différent `409`, envoi trop volumineux `413`, formulaire invalide `422`, capacité saturée ou base indisponible `503`. L’aperçu ne conserve aucun fichier, ne télécharge rien et ne modifie ni les domaines ni l’historique. La confirmation reste indisponible.
+Liste absente `404`, type différent `409`, envoi trop volumineux `413`, formulaire invalide `422`, capacité saturée ou base indisponible `503`. L’aperçu ne conserve aucun fichier, ne télécharge rien et ne modifie ni les domaines ni l’historique.
+
+## Confirmer un import
+
+Après un aperçu sans erreur contenant au moins un domaine, choisir un groupe compatible et demander confirmation à l’administrateur. Envoyer à `POST /api/admin/lists/{id}/import` exactement quatre parties multipart, sans paramètre de requête.
+
+| Partie | Contenu |
+|---|---|
+| `file` | Même fichier original que pour l’aperçu |
+| `list_type` | `blacklist` ou `whitelist` |
+| `group_id` | 1 à 16 chiffres ASCII, de 1 à 9 007 199 254 740 991 inclus, zéros initiaux admis, sans signe ni espace |
+| `confirm_replace` | Texte exact `true` |
+
+Les deux routes exigent le rôle `ADMIN` et partagent les mêmes limites de taille, 30 secondes de réception et deux traitements simultanés par processus. La confirmation réanalyse le fichier entier. En cas de succès, la liste devient locale et active, son URL est effacée, ses domaines sont remplacés et le groupe choisi rejoint les associations existantes. L’historique conserve le nom sans chemin et le nombre de domaines uniques. Le `200` contient les sept champs de la liste après validation de la transaction.
+
+Un envoi incomplet, un identifiant mal formé ou hors limites, un fichier sans domaine ou une seule erreur d’analyse donnent `422` à la confirmation. Une liste disparue donne `404`. Un type de liste différent, ou un identifiant valide dont le groupe est introuvable ou incompatible, donne `409`. Refaire l’aperçu après correction.
+
+**Attention** — Une confirmation peut écraser les modifications intervenues depuis l’aperçu. Éviter les écritures concurrentes depuis le portail ou l’importeur externe. Si la réponse se perd, relire la liste avant de décider de réessayer. Voir les [limites du contrat](docs/DECISIONS.md#imports-de-domaines).
 
 ## Essais avec Angular
 
@@ -166,7 +187,7 @@ docker compose @compose run --rm --no-deps backend-tests tests/integration.py
 
 Le premier lancement de Pytest vérifie la configuration, les sondes, les statistiques, les erreurs, le cycle de vie, OpenAPI, les identifiants, Argon2id, les refus de la CLI et la confidentialité des sessions avec des paramètres fictifs. L’indisponibilité est reproduite sur le port 1 du conteneur de test.
 
-Le second lancement vérifie les lectures publiques et le refus des lectures administratives sans jeton via `web_internal`. Il contrôle les 15 opérations sur 12 chemins OpenAPI et le Bearer pour l’administration et la déconnexion. Il nécessite PostgreSQL disponible. Reconstruire les images concernées après modification du code.
+Le second lancement vérifie les lectures publiques et le refus des lectures administratives sans jeton via `web_internal`. Il contrôle les 16 opérations sur 13 chemins OpenAPI et le Bearer pour l’administration et la déconnexion. Il nécessite PostgreSQL disponible. Reconstruire les images concernées après modification du code.
 
 Le script `tests/run-postgres.ps1` peut aussi être lancé seul, sans Compose ni fichier de secrets. Il démarre PostgreSQL 17 en mémoire, sans réseau externe ni port publié. Les connexions TCP utilisent SCRAM avec des identifiants fictifs. Il exécute le lanceur de migrations sur une base neuve et une base en 001, contrôle l’absence de mots de passe en clair dans les traces de rotation, vérifie les échecs et les droits, puis teste l’import et les décisions du proxy avec ses modules montés en lecture seule.
 

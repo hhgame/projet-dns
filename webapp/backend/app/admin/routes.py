@@ -14,10 +14,11 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ..auth.dependencies import require_admin, unavailable
 from ..auth.models import AuthError
-from . import domains, lists, preview
+from . import domains, imports, lists, preview, uploads
 from .dashboard import read_dashboard
 from .domain_models import DomainInput, DomainPage, DomainQuery
-from .list_models import DnsList, ListChange, ListCreate, ListType
+from .import_analysis import analyze_domains
+from .list_models import DnsList, ListChange, ListCreate
 from .logs import read_logs
 from .schema import AdminStats, LogsPage, LogsQuery
 
@@ -173,34 +174,77 @@ def delete_domain(request: Request, list_id: ListId, domain_id: DomainId) -> Dns
         return domains.remove_domain(connection, list_id, domain_id)
 
 
-def _preview(request: Request, list_id: int, content: bytes, list_type: ListType) -> preview.ImportPreview:
+def _preview(request: Request, list_id: int, upload: uploads.Upload) -> preview.ImportPreview:
     with list_transaction(request) as connection:
-        groups = preview.compatible_groups(connection, list_id, list_type)
+        groups = preview.compatible_groups(connection, list_id, upload.list_type)
     # La connexion est rendue au pool avant l'analyse IDNA et le tri.
-    return preview.build_preview(content, groups)
+    return preview.build_preview(upload.content, groups)
+
+
+def _replace(request: Request, list_id: int, upload: uploads.Upload) -> DnsList:
+    result = analyze_domains(upload.content)
+    if upload.group_id is None or result.error_count or not result.domains:
+        raise invalid_parameters()
+    with list_transaction(request) as connection:
+        updated = imports.replace_domains(
+            connection, list_id, upload.list_type, upload.group_id, upload.filename, result.domains,
+        )
+    return updated
+
+
+IMPORT_ERRORS = {
+    **LIST_MISSING,
+    409: {"model": AuthError, "description": "Type différent ou groupe absent ou incompatible à la confirmation"},
+    413: {"model": AuthError, "description": "Envoi trop volumineux"},
+    422: {"model": AuthError, "description": "Formulaire ou nom invalide, ou contenu refusé à la confirmation"},
+}
+
+
+def multipart_schema(*, confirm: bool) -> dict:
+    properties = {
+        "file": {
+            "type": "string", "format": "binary",
+            "description": (
+                "UTF-8, 1 Mio maximum. Nom final sans chemin ni espaces ASCII externes, "
+                "non vide, distinct de . et .., sans deux-points ni caractère non imprimable."
+            ),
+        },
+        "list_type": {"type": "string", "enum": ["blacklist", "whitelist"]},
+    }
+    if confirm:
+        properties["group_id"] = {
+            "type": "string", "pattern": "^(?!0+$)[0-9]{1,16}$", "minLength": 1, "maxLength": 16,
+            "description": "1 à 16 chiffres ASCII, valeur de 1 à 9007199254740991 inclus, zéros initiaux admis.",
+        }
+        properties["confirm_replace"] = {"type": "string", "const": "true"}
+    schema = {"type": "object", "additionalProperties": False, "required": list(properties), "properties": properties}
+    return {"requestBody": {"required": True, "content": {"multipart/form-data": {"schema": schema}}}}
+
+
+async def import_slot(request: Request):
+    if request.query_params:
+        raise invalid_parameters()
+    if not uploads.slots.acquire(blocking=False):
+        raise unavailable()
+    try:
+        yield
+    finally:
+        uploads.slots.release()
 
 
 @router.post(
     "/lists/{id}/import/preview", summary="Prévisualiser un fichier de domaines sans écriture",
-    responses={**LIST_ERRORS, 413: {"model": AuthError, "description": "Envoi trop volumineux"}},
-    openapi_extra={"requestBody": {
-        "required": True,
-        "content": {"multipart/form-data": {"schema": {
-            "type": "object", "additionalProperties": False, "required": ["file", "list_type"],
-            "properties": {
-                "file": {"type": "string", "format": "binary", "description": "UTF-8, 1 Mio maximum"},
-                "list_type": {"type": "string", "enum": ["blacklist", "whitelist"]},
-            },
-        }}},
-    }},
+    responses=IMPORT_ERRORS, openapi_extra=multipart_schema(confirm=False), dependencies=[Depends(import_slot)],
 )
 async def preview_import(request: Request, list_id: ListId) -> preview.ImportPreview:
-    if request.query_params:
-        raise invalid_parameters()
-    if not preview.slots.acquire(blocking=False):
-        raise unavailable()
-    try:
-        content, list_type = await preview.receive_upload(request)
-        return await run_in_threadpool(_preview, request, list_id, content, list_type)
-    finally:
-        preview.slots.release()
+    upload = await uploads.receive_upload(request)
+    return await run_in_threadpool(_preview, request, list_id, upload)
+
+
+@router.post(
+    "/lists/{id}/import", summary="Confirmer le remplacement des domaines d’une liste",
+    responses=IMPORT_ERRORS, openapi_extra=multipart_schema(confirm=True), dependencies=[Depends(import_slot)],
+)
+async def confirm_import(request: Request, list_id: ListId) -> DnsList:
+    upload = await uploads.receive_upload(request, confirm=True)
+    return await run_in_threadpool(_replace, request, list_id, upload)
