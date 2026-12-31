@@ -4,19 +4,25 @@ Le guide d'integration pour les equipes backend/frontend et le schema de la base
 
 ## Demarrage
 
-**Installation existante** — Suivre la [mise à jour vers 002](database/README.md#mise-à-jour-vers-002) avant de relancer Compose.
+**Installation existante** — Suivre la [mise à jour vers 002](database/README.md#mise-à-jour-vers-002) avant de relancer Compose. Générer aussi les certificats TLS (étape 3 ci-dessous) s'ils n'existent pas encore.
 
 **Installation neuve**
 
 1. Copier `.env.example` vers `.env`.
 2. Renseigner cinq mots de passe SQL distincts pour la base, le proxy, le backend, l'importeur et la future CLI. Générer chaque valeur séparément, par exemple avec `openssl rand -hex 32`.
-3. Demarrer la stack avec `docker compose up --build -d`.
+3. Sur la VM, depuis la racine du dépôt, générer les certificats TLS auto-signés du labo dans `nginx/certs/` (ignoré par Git) :
+
+   ```bash
+   mkdir -p nginx/certs && openssl req -x509 -nodes -days 365 -newkey rsa:2048 -keyout nginx/certs/privkey.pem -out nginx/certs/fullchain.pem -subj "/CN=192.168.48.128"
+   ```
+
+4. Demarrer la stack complète, Nginx compris, avec `docker compose up -d --build`.
 
 Le service `db-migrate` applique les migrations SQL et cree les roles applicatifs avant le demarrage du proxy. Un etat `Exited (0)` pour ce service ponctuel est normal.
 
 ## Acceder au frontend depuis Windows
 
-Le Compose principal demarre la pile DNS et PostgreSQL, mais ne demarre pas encore Angular, FastAPI en production ou Nginx. Pour tester l'interface en mode integration, le frontend tourne sur le PC Windows et un tunnel SSH securise transmet ses appels API au backend de la VM. Le backend FastAPI doit deja tourner sur la VM.
+En production, l'interface est servie par la [passerelle HTTPS Nginx](#passerelle-https-nginx-et-sécurité-reverse-proxy). Pour tester l'interface en mode integration, le frontend tourne sur le PC Windows et un tunnel SSH securise transmet ses appels API au backend de la VM. Le backend FastAPI doit deja tourner sur la VM.
 
 ### Preparer le backend sur la VM
 
@@ -66,7 +72,8 @@ Le script ne demarre pas Docker ni FastAPI sur la VM ; cette preparation est a f
 
 - Tester la connexion, `/stats`, `/admin/dashboard`, `/admin/logs` et la lecture/modification des listes et domaines avec l'API reelle.
 - L'aperçu d'import est disponible, mais sa confirmation cote API ne l'est pas encore.
-- `/me`, `/admin/exceptions`, `/admin/groups` et `/admin/clients` appellent des routes FastAPI encore absentes ; ces ecrans ne sont donc pas raccordes en mode integration.
+- `/admin/exceptions`, `/admin/groups` et `/admin/clients` appellent des routes FastAPI encore absentes ; ces ecrans ne sont donc pas raccordes en mode integration.
+- `/me` n'est pas encore fonctionnel : `/api/me/activity` renvoie 403 (voir les [points connus](#points-connus-à-finaliser-lors-de-lintégration)).
 - Le mode `demo` utilise des donnees simulees et ne teste pas le backend.
 
 Voir le detail des correspondances et des routes manquantes dans [connexion API-FRONT.md](./connexion%20API-FRONT.md) et les commandes backend dans [webapp/backend/README.md](./webapp/backend/README.md).
@@ -77,10 +84,10 @@ Voir le detail des correspondances et des routes manquantes dans [connexion API-
 - Le proxy consulte PostgreSQL pour les groupes, listes et exceptions, puis journalise les requetes.
 - Les requetes autorisees sont transmises a Unbound, qui fournit le cache et le transfert DNS.
 - PostgreSQL n'a aucun port publie sur l'hote. Il est joignable seulement sur le reseau Docker interne `db_internal`.
-- Le futur backend doit rejoindre `web_internal` et `db_internal`. Nginx doit rejoindre uniquement `web_internal`, pas `db_internal`.
+- Le backend doit rejoindre `web_internal` et `db_internal`. Nginx doit rejoindre uniquement `web_internal`, pas `db_internal`.
 - Par defaut, le port DNS est publie uniquement sur `127.0.0.1`. Pour les clients du LAN, definir `DNS_BIND_ADDRESS` a l'adresse privee de la VM et filtrer le port 53 avec le pare-feu. Ne pas exposer ce resolver sur Internet.
 
-Exemple de configuration pour le futur service backend :
+Exemple de configuration pour le service backend :
 
 ```yaml
 environment:
@@ -95,6 +102,50 @@ networks:
 ```
 
 Le role `dns_backend` peut gerer les groupes, clients, listes, domaines et exceptions, et lire les journaux. Le role `dns_proxy` a uniquement les droits necessaires pour lire la configuration et ajouter des journaux. N'utilisez pas le compte admin PostgreSQL dans le backend.
+
+## Passerelle HTTPS Nginx et sécurité (reverse proxy)
+
+L'application Angular et l'API FastAPI sont exposées derrière un reverse proxy Nginx durci (conteneur `dns-nginx`), isolé uniquement sur le réseau interne `web_internal` (sans accès au réseau `db_internal` de la base de données).
+
+### Ports exposés
+
+| Port | Protocole | Rôle |
+| --- | --- | --- |
+| 80 | TCP | Redirection obligatoire 301 vers HTTPS. |
+| 443 | TCP | Interface Angular compilée en mode production (via le Dockerfile multi-stage `nginx/Dockerfile`) et proxy vers `http://backend:8000/api/`. |
+| 53 | UDP/TCP | Filtrage DNS (`dns-proxy` vers `unbound`), sur `127.0.0.1` par défaut (voir `DNS_BIND_ADDRESS` ci-dessus). |
+
+Les ports 8000 (backend FastAPI) et 5432 (PostgreSQL) ne sont pas exposés sur l'hôte par cette passerelle. Le Compose de développement fait écouter le backend sur `127.0.0.1:8000`.
+
+### Certificats TLS locaux
+
+Le dossier `nginx/certs/` est ignoré par Git afin de ne jamais versionner de clé privée. Pour le labo et la soutenance, des certificats auto-signés (`privkey.pem` et `fullchain.pem`) doivent être générés avec OpenSSL dans `nginx/certs/` sur la VM **avant de démarrer Nginx**.
+
+### Mesures de durcissement
+
+Actives dans `nginx/nginx.conf` et sur le conteneur :
+
+- **TLS** : versions 1.2 et 1.3 uniquement, version de Nginx masquée (`server_tokens off`).
+- **Anti-Slowloris et limites** : `client_max_body_size` à 5 Mo, timeouts courts et limite de connexions simultanées.
+- **En-têtes de sécurité OWASP** : `Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` et `Content-Security-Policy` (avec `unsafe-inline` autorisé sur `script-src` pour compatibilité avec le bundle Angular actuel).
+- **Méthodes HTTP** : les méthodes non autorisées sont bloquées ; `TRACE` renvoie 405.
+- **Rate-limiting** : limitation stricte sur `/api/auth/login` (5 requêtes par minute, retour 429 au-delà).
+- **Anti-usurpation d'IP** : Nginx écrase `X-Real-IP` et `X-Forwarded-For` avec l'adresse IP réelle du client avant de transmettre au backend.
+- **Conteneur** : `read_only: true`, `no-new-privileges`, `cap_drop: ALL` et `tmpfs` pour les répertoires temporaires de Nginx.
+
+### Vérifications effectuées
+
+- Redirection HTTP vers HTTPS validée (code 301).
+- En-têtes OWASP et sonde `/health` validés en HTTPS (code 200).
+- Blocage de la méthode `TRACE` validé (code 405).
+- Accès admin sans jeton sur `/api/admin/lists` bloqué (code 401).
+- Rate-limiting sur `/api/auth/login` validé (code 429 à partir de la 5e requête).
+- Isolation réseau vérifiée : `dns-nginx` est attaché uniquement à `projet-dns_web_internal`.
+
+### Points connus à finaliser lors de l'intégration
+
+- **Zone locale DNS** : la résolution de `www.lab.home.arpa` renvoyait `NXDOMAIN` lors des tests initiaux (à vérifier dans la configuration Unbound / la [zone DNS locale](#zone-dns-locale)).
+- **Page « Mon activité » (`/me`)** : Nginx transmet désormais `X-Real-IP` de façon fiable, mais l'API `/api/me/activity` renvoie encore 403 (« Activité personnelle indisponible. ») côté backend.
 
 ## Schema PostgreSQL
 
