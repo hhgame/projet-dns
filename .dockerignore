@@ -1,0 +1,7 @@
+.git
+.env
+data/
+nginx/certs/
+webapp/frontend/node_modules/
+webapp/frontend/dist/
+webapp/backend/__pycache__/
