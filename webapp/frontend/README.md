@@ -10,7 +10,7 @@ Depuis `webapp/frontend`, installer les dépendances avec `npm ci`, puis lancer 
 npm.cmd start
 ```
 
-Le profil `development` simule la connexion et le tableau de bord, tandis que certaines pages publiques font des appels HTTP. Pour utiliser l’API réelle, préparer FastAPI sur la VM avec le [Compose de développement](../backend/compose.dev.yml), puis depuis la racine du dépôt exécuter `.\scripts\start-frontend.ps1`. Le script ouvre un tunnel SSH vers le backend de développement et lance Angular en mode `integration` sur `http://localhost:4200`. Il ne sert pas au portail de production.
+Le profil `development` simule la connexion et le tableau de bord, tandis que certaines pages publiques font des appels HTTP. Le portail déployé est servi par Nginx dans le Compose racine ; il n'est pas nécessaire de lancer Angular séparément pour l'utiliser.
 
 Le profil `demo` fournit les fonctions simulées et ne persiste pas les changements en base :
 

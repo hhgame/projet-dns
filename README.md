@@ -8,6 +8,19 @@ Le Compose racine démarre PostgreSQL, ses migrations, le proxy DNS, Unbound, Fa
 
 ### Déploiement SSH sur la VM
 
+Le script Windows `scripts/deploy-dns.ps1` importe/démarre la VM, récupère le dépôt, génère les secrets manquants et le certificat TLS pour l'adresse détectée, puis valide et lance Compose. Après le démarrage sain, il demande l'identifiant administrateur : s'il existe déjà, il le laisse intact ; sinon, il lance la CLI qui demande le mot de passe masqué deux fois et confirme la création. Il demande le mot de passe sudo dans la session SSH sans le stocker. Il conserve un `.env` existant et refuse d'en générer un nouveau s'il trouve déjà un volume PostgreSQL, afin d'éviter une perte d'accès aux données. Il demande aussi si le DNS doit être accessible depuis le PC hôte du réseau VMware de laboratoire ; répondre `o` pour l'activer, ou passer `-ExposeDnsToLan` pour forcer cette option.
+
+Pour mettre à jour une VM déjà importée, ne passe pas `-OverwriteVm`. Cette option réimporte l'image de base : l'ancien dossier VM est sauvegardé sous `vm-backup-*`, mais les données de l'ancienne VM ne sont pas migrées vers la nouvelle.
+
+```powershell
+.\scripts\deploy-dns.ps1 `
+  -DriveFileId "<ID_DU_FICHIER_GOOGLE_DRIVE>" `
+  -RepoUrl "https://github.com/hhgame/projet-dns.git" `
+  -ExposeDnsToLan
+```
+
+Sans l'option `-ExposeDnsToLan`, le portail Web est déployé mais le service DNS n'est pas accessible depuis Windows.
+
 Sur Debian, se connecter en SSH et aller à la racine du dépôt :
 
 ```bash
@@ -74,7 +87,7 @@ dig @127.0.0.1 doubleclick.net A +short
 
 Attendu : readiness `200`, `www.lab.home.arpa` résout vers `192.0.2.10`, et le domaine de test bloqué renvoie `0.0.0.0`. Le healthcheck Unbound vérifie aussi la zone locale. Pour utiliser le DNS depuis le LAN, définir `DNS_BIND_ADDRESS` à l'adresse privée de la VM. Filtrer le pare-feu : 80/443 pour les utilisateurs du portail et 53 UDP/TCP uniquement pour les clients DNS. **Ne pas publier/ouvrir 5432 (PostgreSQL) ou 8000 (FastAPI).**
 
-Pour créer le premier compte administrateur :
+Le script `deploy-dns.ps1` propose cette création à la fin du déploiement. Pour une installation manuelle, créer le compte avec la commande suivante :
 
 ```bash
 docker compose -f docker-compose.yml -f webapp/backend/compose.dev.yml run --rm --build --no-deps admin-cli --username operateur
@@ -94,15 +107,38 @@ ACTIVITY_DIRECT_IPS=192.168.199.50
 
 Remplacer l'exemple par l'adresse source effective du poste autorisé puis recréer le backend. Ne pas autoriser une IP partagée par un routeur/NAT, car tous les appareils derrière celle-ci pourraient consulter le même historique. Voir [webapp/backend/README.md](webapp/backend/README.md#activité-personnelle).
 
-### Frontend de développement depuis Windows
+### Tester le portail et le DNS depuis Firefox
 
-Le script de développement démarre Angular sur le PC et ouvre un tunnel SSH vers le backend de développement de la VM. Depuis PowerShell à la racine :
+Le frontend est servi par Nginx dans Docker : ouvrir `https://192.168.199.128`. Le certificat de laboratoire est auto-signé ; Firefox affichera un avertissement TLS. Pour ce test seulement, afficher les options avancées et accepter l'exception.
+
+Pour tester le DNS depuis Windows, le déploiement doit avoir été lancé avec `-ExposeDnsToLan`. Cette option lie le port DNS à l'adresse IP de la VM au lieu de `127.0.0.1`. Vérifier d'abord depuis PowerShell :
 
 ```powershell
-.\scripts\start-frontend.ps1 -VmHost 192.168.199.128 -SshUser dev
+nslookup example.com 192.168.199.128
+nslookup www.lab.home.arpa 192.168.199.128
+nslookup doubleclick.net 192.168.199.128
 ```
 
-Ouvrir **http://localhost:4200** et laisser la fenêtre PowerShell ouverte. Ce mode de développement est indépendant du portail déployé via Nginx, accessible directement à `https://192.168.199.128`.
+Attendu : `example.com` résout normalement ; `www.lab.home.arpa` répond `192.0.2.10` (l'adresse de test de la zone, qui n'héberge pas le portail) ; `doubleclick.net` répond `0.0.0.0` car il est bloqué. Un nom inexistant, par exemple `inconnu.lab.home.arpa`, doit répondre `NXDOMAIN`. Pour ce dernier cas, l'échec est attendu.
+
+Firefox utilise normalement le résolveur configuré dans Windows. Dans **Paramètres > Vie privée et sécurité > DNS via HTTPS**, désactiver DNS via HTTPS pour éviter qu'il contourne le résolveur système : ce projet fournit DNS classique UDP/TCP sur le port 53, pas un service DoH. Puis, dans les paramètres IPv4 de l'adaptateur réseau Windows utilisé pour les tests, configurer `192.168.199.128` comme serveur DNS et exécuter `ipconfig /flushdns`. Après les essais, remettre le DNS précédent ou réactiver l'obtention automatique.
+
+Depuis PowerShell **lancé en administrateur**, trouver le nom exact de l'adaptateur utilisé, remplacer `Wi-Fi` ci-dessous par ce nom, puis configurer temporairement le résolveur :
+
+```powershell
+Get-NetAdapter | Format-Table -Auto Name, Status, InterfaceDescription
+Set-DnsClientServerAddress -InterfaceAlias "Wi-Fi" -ServerAddresses 192.168.199.128
+ipconfig /flushdns
+```
+
+Pour revenir à la configuration DNS automatique après les tests :
+
+```powershell
+Set-DnsClientServerAddress -InterfaceAlias "Wi-Fi" -ResetServerAddresses
+ipconfig /flushdns
+```
+
+Dans Firefox, `https://example.com` doit fonctionner et `https://doubleclick.net` doit échouer à charger. La résolution de `www.lab.home.arpa` vers `192.0.2.10` est un test DNS uniquement : cette adresse est réservée à la documentation et le site ne doit pas s'ouvrir. Après un changement de résolveur, effacer le cache DNS de Firefox via `about:networking#dns`. Ne publie pas le port 53 sur Internet ; limite ce test au réseau VMware de laboratoire de confiance.
 
 ## Niveau de préparation à la production
 
