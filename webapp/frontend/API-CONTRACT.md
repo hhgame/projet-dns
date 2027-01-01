@@ -1,8 +1,6 @@
 # Vigie DNS — contrat d’interface Angular et FastAPI
 
-**Point d’avancement du 27 décembre 2026** · Contrat provisoire pour le développement de FastAPI.
-
-**Périmètre** — Angular prépare **30 opérations HTTP**. Comparaison effectuée avec `origin/feature/backend` au commit `4497c65`, sur la base de `webapp/backend/app/main.py`, des routeurs, des modèles Pydantic et des requêtes SQL. Les 30 couples méthode et chemin concordent avec `webapp/backend/docs/API_COMPATIBILITY.md`. Cette matrice se réfère au frontend `5adec12` et classe encore comme proposées 15 opérations désormais codées côté Angular (exceptions, groupes, associations et clients). Les exemples sont fictifs.
+**Contrat des 30 opérations HTTP utilisées par Angular.** Les formats décrits ici servent de référence aux deux applications ; pour l’état d’implémentation et des tests, voir la [matrice actuelle de compatibilité](../backend/docs/API_COMPATIBILITY.md). Les historiques de branches/commits mentionnés dans certaines fiches ne constituent pas le statut courant. Les exemples sont fictifs.
 
 **Travail ultérieur** — La section 6 présente une option de renouvellement de session. Angular ne l’appelle pas.
 
@@ -12,18 +10,9 @@
 
 Le portail est une application Angular 21.2 standalone rendue dans le navigateur, sans SSR. Il utilise TypeScript 5.9 strict, Angular Router, les signaux, les formulaires réactifs et `NgModel`, `HttpClient`, RxJS 7.8 et CSS. Les tests utilisent Vitest, jsdom et `HttpTestingController`. Le projet se construit avec npm et Angular CLI. Voir [les dépendances](package.json), [les options TypeScript](tsconfig.json), [le démarrage](src/main.ts) et [les fournisseurs Angular](src/app/app.config.ts).
 
-### Disponibilité sur la branche backend
+### État d’implémentation actuel
 
-| État                             | Opérations Angular                                                                        | Conséquence pour l’intégration                                                                                                            |
-| -------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Routes HTTP disponibles (2)      | `POST /api/auth/login`, `GET /api/public/stats`                                           | Corps, statuts et réponses comparés aux modèles de FastAPI. Les tests Angular simulent le transport HTTP.                                 |
-| Lectures internes uniquement (2) | `GET /api/admin/stats`, `GET /api/admin/logs`                                             | SQL et modèles compatibles avec les services Angular. Ajouter les routes et la vérification des sessions administrateur avant tout accès. |
-| Routes absentes (2)              | `POST /api/auth/logout`, `GET /api/me/activity`                                           | La révocation existe en Python. L’activité par IP reste à développer.                                                                     |
-| Gestion absente (24)             | Listes, domaines et imports (9), exceptions (4), groupes et associations (7), clients (4) | Les formats de la section 4 sont des cibles d’intégration. Aucun modèle HTTP FastAPI ne les valide actuellement.                          |
-
-FastAPI publie aussi deux sondes sans appel Angular. `GET /api/health/live` renvoie `200` et `{"status":"ok"}`. `GET /api/health/ready` renvoie `200` et `{"status":"ready"}` après vérification de PostgreSQL, ou `503`. Les chemins `/api/docs` et `/api/openapi.json` sont réservés au développement du backend.
-
-**Conséquence immédiate** — En production, la connexion peut réussir puis le tableau de bord échouer avec `404`. La déconnexion ferme la session dans le navigateur sans pouvoir révoquer le jeton à distance. Ces deux parcours nécessitent encore un raccordement côté FastAPI.
+Les 30 opérations métier sont implémentées côté FastAPI et utilisées par les services Angular, y compris les routes d’authentification, les 24 opérations d’administration et `GET /api/me/activity`. Les deux sondes `GET /api/health/live` et `GET /api/health/ready` sont également disponibles ; Swagger/OpenAPI reste désactivé en production. L’activité personnelle est volontairement fermée par défaut et nécessite une configuration réseau sûre.
 
 ### Fonctionnalités et dépendances
 
@@ -165,9 +154,9 @@ Le formulaire affiche le temps restant et bloque aussi la soumission par clavier
 
 ### POST /api/auth/logout
 
-**Route absente**. La fonction `revoke_session` existe dans `app/auth/sessions.py`. Fermer la session administrateur courante. Aucun paramètre d’URL. Le client envoie `Authorization: Bearer <access_token>` sans corps. Le serveur doit révoquer le jeton. **Réponse proposée · 204 No Content**, sans JSON. Confirmer le comportement si le jeton est déjà révoqué ou expiré.
+**Implémenté** — Le client envoie `Authorization: Bearer <access_token>` sans corps. FastAPI révoque le jeton courant et répond `204 No Content`, sans JSON.
 
-Angular ferme la session locale immédiatement, même en cas d’erreur réseau. Dans ce cas, la révocation serveur reste à confirmer. Un rechargement ou une expiration locale ne déclenche pas cette requête. Les futurs contrôles d’administration devront vérifier l’autorisation côté serveur à chaque requête, indépendamment des guards Angular. Voir les [recommandations OWASP pour les API REST](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
+Angular ferme la session locale immédiatement, même en cas d’erreur réseau. Dans ce cas, la révocation serveur reste à confirmer pour cette tentative. Un rechargement ou une expiration locale ne déclenche pas la requête de déconnexion. FastAPI vérifie l’autorisation côté serveur à chaque appel administratif, indépendamment des guards Angular. Voir les [recommandations OWASP pour les API REST](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
 
 ```http
 POST /api/auth/logout
@@ -180,7 +169,7 @@ Authorization: Bearer <access_token>
 
 Les compteurs sont des entiers JSON de 0 à 9 007 199 254 740 991, sans guillemets. `total = allowed + blocked`. Les décisions `ALLOWED` et `BLOCKED` sont comptées avant la résolution DNS. Dans `app/stats/schema.py`, le modèle partagé par les statistiques publiques et le tableau de bord calcule `block_rate = 100 × blocked / total`, arrondi au centième avec les égalités vers le haut. Ce champ est omis pour un trafic nul. Angular recalcule la proportion à partir des volumes. Les deux vues affichent jusqu’à deux décimales et distinguent les taux extrêmes non nuls qui seraient arrondis à 0 % ou à 100 %.
 
-**Période** — Les requêtes publiques et administratives couvrent exactement les 24 heures écoulées sur l’intervalle `[T − 24 h, T[`. PostgreSQL fixe `T` au début de la transaction. La configuration est lue au même instant, sans restriction de période. L’heure d’actualisation affichée est celle de réception par le navigateur. Aucun appel de statistiques ne transmet de période. La fenêtre de l’activité personnelle reste à convenir indépendamment.
+**Période** — Les requêtes publiques, administratives et d’activité personnelle couvrent les 24 heures écoulées sur l’intervalle `[T − 24 h, T[`. PostgreSQL fixe `T` au début de la transaction. La configuration est lue au même instant, sans restriction de période. L’heure d’actualisation affichée est celle de réception par le navigateur. Aucun appel de statistiques ne transmet de période.
 
 ### GET /api/public/stats
 
@@ -215,7 +204,7 @@ Les cinq compteurs sont requis. Dans `app/stats/queries.py`, `active_lists` comp
 
 [Service](src/app/features/public/my-activity/my-activity.service.ts) · [Modèle et contrôles](src/app/features/public/my-activity/activity.model.ts) · [Recherche et pagination](src/app/features/public/my-activity/activity-history.ts)
 
-**Route absente**. Le modèle reste à convenir avec FastAPI. Fournir le profil et l’activité de la source HTTP. Accès sans session administrateur, sans paramètre ni corps. Le navigateur ne fournit aucun sélecteur d’appareil. Les filtres de domaine et de décision et la pagination de 10 lignes sont locaux. Aucun `ip`, `client_ip`, `limit`, `offset` ou `page` n’est envoyé. **Réponse proposée · 200 OK**
+**Implémenté, accès désactivé par défaut** — Sans session administrateur, paramètre ni corps, FastAPI renvoie le profil et l’activité de l’adresse source autorisée. Le navigateur ne fournit aucun sélecteur d’appareil. Les filtres de domaine, de décision et la pagination de 10 lignes sont locaux. Aucun `ip`, `client_ip`, `limit`, `offset` ou `page` n’est envoyé. Succès `200 OK`.
 
 ```json
 {
@@ -264,7 +253,7 @@ La démonstration conserve au maximum 100 requêtes récentes. Le service HTTP a
 
 [Service HTTP](src/app/features/admin/dashboard/admin-stats.service.ts) · [Modèle et contrôles](src/app/features/admin/dashboard/admin-stats.model.ts) · [Tableau de bord](src/app/features/admin/dashboard/dashboard.ts)
 
-**Lecture interne** — `app/admin/dashboard.py` et `app/admin/schema.py` sont présents. Aucun routeur HTTP n’expose encore ces résultats. Le tableau de bord demande un seul instantané à l’ouverture puis à chaque actualisation. L’en-tête `Authorization: Bearer <access_token>` est obligatoire. Aucun paramètre ni corps. FastAPI doit vérifier la session et le rôle `ADMIN` avant de renvoyer les adresses des clients, les domaines ou les requêtes. Le tableau de bord n’appelle pas `/api/admin/logs`.
+**Implémenté** — Le tableau de bord demande un seul instantané à l’ouverture puis à chaque actualisation. L’en-tête `Authorization: Bearer <access_token>` est obligatoire. Aucun paramètre ni corps. FastAPI vérifie la session et le rôle `ADMIN` avant de renvoyer les adresses des clients, les domaines ou les requêtes. Le tableau de bord n’appelle pas `/api/admin/logs`.
 
 **Réponse HTTP attendue · 200 OK**. Exemple pour un relevé du 26 décembre à 11 h UTC. Les 22 premières tranches ne contiennent aucun trafic.
 
@@ -355,7 +344,7 @@ Sans trafic, conserver la configuration et fournir 24 tranches à zéro. Les deu
 
 [Service HTTP](src/app/features/admin/logs/admin-logs.service.ts) · [Modèles et contrôles](src/app/features/admin/logs/admin-logs.model.ts) · [Page Angular](src/app/features/admin/logs/admin-logs.ts)
 
-**Lecture interne** — `app/admin/logs.py` et `app/admin/schema.py` fournissent les modèles et la lecture SQL. La route HTTP et son contrôle d’accès restent à développer. Lecture seule, sans corps, avec `Authorization: Bearer <access_token>`. FastAPI devra vérifier à chaque lecture la validité du jeton et le rôle `ADMIN` avant de calculer le total ou de retourner les entrées. Ne pas exposer les journaux aux routes publiques. Le [schéma PostgreSQL](../../database/migrations/001_initial_schema.sql) attribue au rôle `dns_backend` le droit de lecture sur `query_logs`.
+**Implémenté** — Lecture seule, sans corps, avec `Authorization: Bearer <access_token>`. FastAPI vérifie à chaque lecture la validité du jeton et le rôle `ADMIN` avant de calculer le total ou de retourner les entrées. Ne pas exposer les journaux aux routes publiques. Le [schéma PostgreSQL](../../database/migrations/001_initial_schema.sql) attribue au rôle `dns_backend` le droit de lecture sur `query_logs`.
 
 **Paramètres de requête** — `limit` et `offset` sont des entiers et `order` une chaîne. Ces trois paramètres sont obligatoires dans `LogsQuery` et toujours fournis par Angular. Les autres paramètres sont des chaînes facultatives.
 
@@ -699,7 +688,7 @@ En mode `demo` uniquement, [la simulation des domaines](src/app/features/admin/l
 
 ### Exceptions de blacklist
 
-**Statut** — Les quatre appels sont codés côté [Angular](src/app/features/admin/exceptions/admin-exceptions.service.ts). La matrice `webapp/backend/docs/API_COMPATIBILITY.md` de `origin/feature/backend` au commit `4497c65` reprend ces opérations en phase 9. FastAPI ne les expose pas encore. Le format ci-dessous constitue la cible d’intégration.
+**Statut** — Les quatre appels du [service Angular](src/app/features/admin/exceptions/admin-exceptions.service.ts) sont implémentés et testés côté FastAPI. Les formats ci-dessous décrivent le contrat consommé par le frontend.
 
 **Accès** — Jeton Bearer et rôle `ADMIN` obligatoires pour chaque appel. Aucun paramètre de requête. Dans les chemins, `id` identifie une exception, pas une liste. Appliquer les erreurs communes `401`, `403` et `5xx` de la section 5.
 
@@ -758,7 +747,7 @@ Après confirmation dans le portail, supprimer uniquement l’exception indiqué
 
 ### Groupes de filtrage
 
-**Statut** — Les sept opérations du [service Angular](src/app/features/admin/groups/admin-groups.service.ts) reprennent la phase 9 de `webapp/backend/docs/API_COMPATIBILITY.md` sur `origin/feature/backend` (`4497c65`). Le backend les classe encore comme proposées. Les formats ci-dessous reprennent le contrat référencé par cette matrice et restent à valider avec FastAPI.
+**Statut** — Les sept opérations du [service Angular](src/app/features/admin/groups/admin-groups.service.ts) sont implémentées et testées côté FastAPI. Les formats ci-dessous décrivent le contrat consommé par le frontend.
 
 **Accès** — Jeton Bearer et rôle `ADMIN` sur chaque opération. Erreurs communes de la section 5. Aucun paramètre de requête. Chaque identifiant de chemin est obligatoire. Les `GET`, `PUT` et `DELETE` sont sans corps. Les `POST` et `PATCH` envoient du JSON.
 
@@ -865,7 +854,7 @@ Retirer ce seul lien. Exemple sans corps, `DELETE /api/admin/groups/3/lists/22`.
 
 ### Clients IP
 
-**Statut** — Les quatre opérations du [service Angular](src/app/features/admin/clients/admin-clients.service.ts) figurent en phase 9 dans `webapp/backend/docs/API_COMPATIBILITY.md` sur `origin/feature/backend` (`4497c65`). Les routes y sont proposées et restent à implémenter dans FastAPI. Les formats du contrat référencé par la matrice constituent la cible des tests HTTP du frontend.
+**Statut** — Les quatre opérations du [service Angular](src/app/features/admin/clients/admin-clients.service.ts) sont implémentées et testées côté FastAPI. Les formats ci-dessous décrivent le contrat consommé par le frontend.
 
 **Accès** — Chaque appel exige le rôle `ADMIN` et un jeton Bearer valide. Appliquer les erreurs communes de la section 5, dont `401`, `403` et `5xx`. Aucun paramètre de requête. Le paramètre de chemin `id` est obligatoire pour modifier ou supprimer une fiche. Les `GET` et `DELETE` sont sans corps. Les `POST` et `PATCH` envoient un objet JSON. Refuser les champs inconnus ou en lecture seule avec `422`.
 
@@ -984,7 +973,7 @@ Ce format ne suffit pas pour initialiser la session Angular actuelle. Si l’opt
 
 ### Chemin d’une requête
 
-L’architecture cible suit [le guide d’intégration](../../docs/dns-proxy-guide.md) et [le contrat PostgreSQL](../../database/README.md). Les services FastAPI et Nginx restent à raccorder au [fichier Compose](../../docker-compose.yml).
+L’architecture déployée suit [le guide d’intégration](../../docs/dns-proxy-guide.md) et [le contrat PostgreSQL](../../database/README.md). Le Compose racine démarre FastAPI et Nginx ; voir le [guide de déploiement](../../README.md#déploiement-et-accès-au-site).
 
 ```text
 Navigateur ── HTTPS ──► Nginx ── /api/… ──► FastAPI ──► PostgreSQL
@@ -1005,7 +994,7 @@ Appareil ───── DNS ───► DNS Proxy ── règles et journaux �
 
 - Le délai Angular est de **10 secondes** par appel et de **60 secondes** pour chacune des deux requêtes multipart. Laisser le navigateur fixer le `Content-Type` et le séparateur multipart. Accorder les limites de poids et les délais de traitement de Nginx et de FastAPI.
 - En production, servir le portail en HTTPS et acheminer `/api/` vers FastAPI via Nginx. Conserver le préfixe `/api` une seule fois comme dans `app/main.py` et restituer `Retry-After` sur `429`. Les erreurs de l’API doivent conserver leur statut HTTP, sans renvoyer le fichier `index.html` du portail. Voir [l’architecture du dépôt](../../docs/dns-proxy-guide.md).
-- Aucun proxy local n’est déclaré dans [angular.json](angular.json). Sur la branche backend, `webapp/backend/compose.dev.yml` publie FastAPI sur `127.0.0.1:8000`. Les appels relatifs d’Angular n’atteignent pas automatiquement ce port. Pour l’essai complet, servir la compilation de production derrière le même point d’entrée que FastAPI, ou prévoir un proxy local équivalent.
+- En production, Nginx sert la compilation de production et transmet les appels relatifs `/api/...` à FastAPI sur le réseau Docker privé. Pour le développement local, `webapp/backend/compose.dev.yml` publie FastAPI sur `127.0.0.1:8000` et `proxy.integration.json` configure le proxy Angular.
 - Les dix `GET` utilisent `cache: 'no-store'` dans le client. Prévoir aussi `Cache-Control: no-store` côté serveur pour la session, l’activité personnelle, le tableau de bord, les journaux DNS, les listes, leurs domaines, les exceptions, les groupes, leurs associations et les fiches clients. Exclure les mots de passe et les jetons des journaux.
 - Vérifier le routage avec un accès direct à `/admin/lists` et une requête vers `/api/admin/lists`. Le premier doit charger l’application, qui applique ses guards. Le second doit renvoyer une réponse HTTP de l’API, y compris si la session est absente.
 - La compilation de production ne comporte aucun remplacement de fournisseur par une simulation. Ne pas déployer les sorties `development` ou `demo`. L’absence d’API doit produire une erreur visible. Aucun compte de simulation à créer côté FastAPI.
@@ -1017,7 +1006,7 @@ Appareil ───── DNS ───► DNS Proxy ── règles et journaux �
 3. Chaque service administrateur ajoute le jeton à ses appels. FastAPI doit vérifier le jeton, l’expiration, la révocation et le rôle à chaque opération. Éviter les secrets dans les URL, messages, traces et exemples. Limiter les tentatives de connexion. Voir les [recommandations OWASP sur le contrôle des accès REST](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
 4. L’expiration locale ferme la session. Si l’utilisateur est dans l’administration, Angular le renvoie à la connexion. Une déconnexion explicite envoie l’appel de révocation. Il n’existe aucun renouvellement automatique.
 
-**Prérequis de la branche backend** — La migration `database/migrations/002_admin_auth.sql`, présente sur `origin/feature/backend`, crée `auth.admin_users` et `auth.admin_sessions`. Les comptes sont créés par la CLI avec le rôle `dns_admin_cli`. Le backend vérifie l’empreinte Argon2id du mot de passe et stocke uniquement l’empreinte du jeton opaque en base. Les fonctions de vérification et de révocation existent. Leur raccordement aux routes protégées et à la déconnexion reste à effectuer. L’importeur utilise le rôle distinct `dns_importer`. L’identité à inscrire dans `list_imports.performed_by` reste à valider.
+**Authentification** — La migration `database/migrations/002_admin_auth.sql` crée `auth.admin_users` et `auth.admin_sessions`. Les comptes sont créés par la CLI avec le rôle `dns_admin_cli`. FastAPI vérifie l’empreinte Argon2id du mot de passe et stocke uniquement l’empreinte du jeton opaque en base. Les routes de session et leur révocation sont implémentées. L’importeur utilise le rôle distinct `dns_importer`.
 
 ### Détermination de l’IP pour Mon activité
 
@@ -1028,16 +1017,16 @@ L’IP identifie la source réseau observée. Elle ne suffit pas à reconnaître
 3. Utiliser une même adresse canonique pour rechercher le profil, compter les décisions et lire les dernières lignes personnelles. Ignorer ou rejeter toute tentative de sélection d’une autre IP sur `/api/me/activity`. Un filtre `ip` n’est prévu que sur les journaux administrateur.
 4. Comparer les sources HTTP et DNS pour deux postes, en IPv4 et en IPv6. Vérifier les passerelles, le NAT, les éventuels résolveurs intermédiaires et la réattribution d’adresses. Si l’activité d’un poste ne peut pas être isolée, proposer `403` sans historique. Fixer la politique de conservation et la fenêtre d’accès avant ouverture de `/me`.
 
-## 8. Décisions et recette commune
+## 8. Recette commune
 
-### Points à valider avec le responsable FastAPI
+### Vérifications recommandées sur la version déployée
 
-- [ ] **Routage** — tester la conservation de `/api`, des méthodes, des statuts et de `Retry-After` à travers Nginx en commençant par les deux routes disponibles.
+- [ ] **Routage** — tester la conservation de `/api`, des méthodes, des statuts et de `Retry-After` à travers Nginx pour les opérations publiques et administratives.
 - [ ] **Authentification** — vérifier avec la migration 002 le parcours réel de connexion, la limite de cinq tentatives et la révocation une fois la déconnexion raccordée. Distinguer les compteurs par processus d’une éventuelle limite complémentaire par source.
 - [ ] **Statistiques** — comparer le nombre de domaines distincts et les décisions sur 24 h avec PostgreSQL, notamment pour des listes communes, inactives, vides ou sans groupe.
 - [ ] **Activité** — vérifier la correspondance HTTP/DNS pour IPv4 et IPv6, les mandataires de confiance, les IP partagées, le groupe par défaut, le volume d’historique et la distinction entre absence de données et accès refusé.
-- [ ] **Tableau de bord** — exposer la lecture interne après contrôle de session et vérifier les refus `401` et `403`, les 24 tranches et les classements.
-- [ ] **Journaux** — exposer la lecture interne et vérifier la validation HTTP des paramètres, notamment `limit=10`, les filtres, les bornes UTC et les dates identiques départagées par identifiant.
+- [ ] **Tableau de bord** — vérifier la lecture après contrôle de session, les refus `401` et `403`, les 24 tranches et les classements.
+- [ ] **Journaux** — vérifier la lecture protégée et la validation HTTP des paramètres, notamment `limit=10`, les filtres, les bornes UTC et les dates identiques départagées par identifiant.
 - [ ] **Listes** — valider `domain_count`, les règles de provenance et d’unicité, le traitement des changements de type pour les groupes et exceptions associés, les conflits `409` et la suppression en cascade. Tester les quatre opérations sur une liste de test vide.
 - [ ] **Domaines** — vérifier la normalisation IDNA avec le code Python, le tri, la portée des doublons et les réponses aux ajouts et retraits, notamment sur une liste distante.
 - [ ] **Imports** — valider les deux envois multipart, le choix du groupe, les limites de poids et de durée dans Nginx et FastAPI, les plafonds de l’aperçu et la gestion d’une modification concurrente entre aperçu et confirmation. Vérifier la transaction et l’historique sur une base de test.
@@ -1045,7 +1034,7 @@ L’IP identifie la source réseau observée. Elle ne suffit pas à reconnaître
 - [ ] **Groupes** — vérifier la promotion atomique sous concurrence, le refus des suppressions protégées, la définition d’un groupe en service, le retrait de la dernière whitelist utilisable et la reprise après une association refusée.
 - [ ] **Clients** — vérifier la normalisation IPv4 et IPv6, le refus des doublons concurrents, le nom vide, l’affectation à un groupe existant et le retour au groupe par défaut après suppression. Évaluer le volume de fiches avant de prévoir une pagination.
 - [ ] **Session** — arbitrer séparément le renouvellement facultatif de la section 6.
-- [ ] **Recette commune** — comparer ces exemples au schéma OpenAPI du backend. Tester une connexion suivie de la lecture du tableau de bord puis d’une déconnexion, les lectures vides et la détection d’un groupe par défaut manquant, une panne, puis deux clients distincts dont les journaux ne doivent jamais être mélangés.
+- [ ] **Recette commune sur la version déployée** — comparer ces exemples au schéma OpenAPI de développement. Tester une connexion suivie de la lecture du tableau de bord puis d’une déconnexion, les lectures vides et la détection d’un groupe par défaut manquant, une panne, puis deux clients distincts dont les journaux ne doivent jamais être mélangés.
 
 ### Scénarios de compatibilité prioritaires
 

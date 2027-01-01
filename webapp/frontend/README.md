@@ -1,62 +1,33 @@
-# Frontend
+# Frontend Angular
 
-- [Contrat provisoire entre Angular et FastAPI](API-CONTRACT.md)
-- [Connexion administrateur et simulation locale](AUTHENTIFICATION.md)
+Portail Angular 21 pour les statistiques, l’activité personnelle conditionnelle et l’administration DNS. Le contrat des appels est dans [API-CONTRACT.md](API-CONTRACT.md) ; l’état des opérations FastAPI et des tests est dans [API_COMPATIBILITY.md](../backend/docs/API_COMPATIBILITY.md).
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.2.34.
+## Développement
 
-## Development server
+Depuis `webapp/frontend`, installer les dépendances avec `npm ci`, puis lancer :
 
-To start a local development server, run:
-
-```bash
-ng serve
+```powershell
+npm.cmd start
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+Le profil `development` simule la connexion et le tableau de bord, tandis que certaines pages publiques font des appels HTTP. Pour utiliser l’API réelle, préparer FastAPI sur la VM avec le [Compose de développement](../backend/compose.dev.yml), puis depuis la racine du dépôt exécuter `.\scripts\start-frontend.ps1`. Le script ouvre un tunnel SSH vers le backend de développement et lance Angular en mode `integration` sur `http://localhost:4200`. Il ne sert pas au portail de production.
 
-## Code scaffolding
+Le profil `demo` fournit les fonctions simulées et ne persiste pas les changements en base :
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
+```powershell
+npm.cmd start -- --configuration demo
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+## Production
 
-```bash
-ng generate --help
+Depuis ce dossier, vérifier la compilation et les tests :
+
+```powershell
+npm ci
+npm run build
+npm test -- --watch=false
 ```
 
-## Building
+La sortie web est `dist/frontend/browser`. Le Dockerfile de production compile cette sortie puis la copie dans l’image Nginx ; les URL `/api/...` restent relatives et sont transmises à FastAPI par Nginx. Utiliser uniquement le build de production, pas les profils `development` ou `demo`.
 
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+La configuration de production active Angular `autoCsp`. Un script d’assemblage extrait les hashes du bootstrap généré et produit la directive Nginx restrictive `script-src`, sans `'unsafe-inline'`. La politique distincte `style-src` autorise les styles en ligne nécessaires aux styles de composants Angular ; elle n’autorise pas les scripts ou attributs d’événements en ligne. Voir [nginx/default.conf.template](../../nginx/default.conf.template) et [le guide de déploiement](../../README.md#déploiement-et-accès-au-site).

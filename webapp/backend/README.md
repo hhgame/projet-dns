@@ -209,14 +209,30 @@ Pour une source isolée, `200` contient son IP, le nom et le mode de son groupe 
 
 ### Conditions d’ouverture
 
-Le seul mode actif implémenté est le mode direct. Le serveur utilise le pair TCP d’Uvicorn avec `--no-proxy-headers`. Les en-têtes de transfert connus provoquent un refus. Le backend ne sait pas identifier le poste derrière Nginx, un tunnel SSH, un NAT ou une passerelle Docker. **Ne jamais autoriser l’adresse d’un intermédiaire.** Le proxy de développement Angular ne prouve pas non plus l’identité du poste.
+L’accès est fermé par défaut. En mode `direct`, le backend utilise le pair TCP d’Uvicorn avec `--no-proxy-headers` et refuse les en-têtes de transfert. En mode `proxy`, le middleware n’ajoute la source au scope que si le pair TCP est une IP proxy de confiance configurée, si `X-Forwarded-For` et `X-Real-IP` sont uniques et identiques, et si `X-Forwarded-Proto` vaut `https`. Les en-têtes `Forwarded`, `Via` et les autres variantes `X-Forwarded-*` ferment l’accès. Nginx doit être le seul point d’entrée du service web et écraser ces en-têtes avec `$remote_addr`.
+
+Cette chaîne établit l’adresse source observée par Nginx, pas une identité utilisateur. Une IP partagée par NAT ne permet pas de distinguer les appareils et expose le même historique à chacun. **Ne pas autoriser les passerelles, les IP partagées ou des réseaux entiers.**
 
 Avant d’activer ce mode sur un réseau de test dédié, vérifier les points suivants.
 
 1. Comparer les sources HTTP et DNS de deux postes distincts avec des requêtes identifiables, en IPv4 et en IPv6 si disponible. Chaque poste doit conserver la même adresse sur les deux chemins, sans traduction ni résolution mutualisée.
 2. Garantir une adresse exclusive et stable pendant toute la fenêtre consultable. En cas de changement de titulaire, suspendre l’accès avant réattribution et attendre la sortie de l’ancien trafic de la fenêtre. Une fiche client ne prouve pas cette exclusivité.
 3. Protéger le transport, le routage, les traces et les caches. Vérifier les refus pour un troisième poste, les tentatives de sélection d’adresse et les en-têtes de transfert. Valider la durée de consultation et la politique de conservation avec l’équipe.
-4. Seulement après validation, fournir au processus `ACTIVITY_MODE=direct` et `ACTIVITY_DIRECT_IPS` contenant les seules adresses hôtes validées, séparées par des virgules. Redémarrer le processus pour prendre en compte toute modification. Pour refermer, revenir à `disabled`. Le Compose partagé n’injecte pas ces options.
+4. Seulement après validation, choisir `direct` ou `proxy` selon le chemin réseau et fournir à `ACTIVITY_DIRECT_IPS` les seules adresses hôtes client validées, séparées par des virgules. En mode proxy, `ACTIVITY_PROXY_IPS` doit contenir l’adresse exacte du conteneur Nginx. Redémarrer le backend après toute modification. Pour refermer, revenir à `disabled`.
+
+Sur le Compose de production, Nginx utilise `172.30.0.2` sur `web_internal`. Pour un seul poste de test, mettre dans `.env` ses valeurs exactes (remplacer l’IP d’exemple par la source observée par Nginx), puis recréer uniquement le backend :
+
+```dotenv
+ACTIVITY_MODE=proxy
+ACTIVITY_PROXY_IPS=172.30.0.2
+ACTIVITY_DIRECT_IPS=192.168.199.50
+```
+
+```bash
+docker compose up -d --force-recreate backend
+```
+
+La source configurée doit être stable et non partagée. Si Nginx est derrière un autre proxy ou un tunnel, ne pas activer ce mode avant d’avoir défini et testé la chaîne de confiance réelle.
 
 **Point ouvert avant intégration** — Le journal standard de `dnslib` dans le proxy DNS contient les IP et domaines, y compris lors de requêtes réussies. Coordonner avec Hugo la réduction de ces traces et vérifier leur accès et leur conservation.
 
@@ -229,8 +245,9 @@ Compose injecte les variables dans le conteneur. L’application ne lit aucun fi
 | Variable du backend | Valeur ou origine |
 |---|---|
 | `APP_ENV` | `production` par défaut, documentation désactivée. Le complément choisit `development`. |
-| `ACTIVITY_MODE` | `disabled` par défaut, `direct` réservé aux sources isolées vérifiées |
-| `ACTIVITY_DIRECT_IPS` | Liste vide par défaut. IP hôtes exactes, sans réseau, zone, port, nom DNS ni joker. |
+| `ACTIVITY_MODE` | `disabled` par défaut ; `direct` ou `proxy` uniquement après validation réseau |
+| `ACTIVITY_DIRECT_IPS` | Liste vide par défaut. IP client exactes, sans réseau, zone, port, nom DNS ni joker. |
+| `ACTIVITY_PROXY_IPS` | Liste vide par défaut. IP proxy exacte et de confiance ; nécessaire en mode `proxy`. |
 | `DB_HOST`, `DB_PORT` | `database` et `5432` sur `db_internal` |
 | `DB_NAME` | Nom de la base du projet, par défaut `dnsfilter` |
 | `DB_USER` | Seul `dns_backend` est accepté |
@@ -244,7 +261,7 @@ Compose injecte les variables dans le conteneur. L’application ne lit aucun fi
 - `app/activity/` contrôle la source, lit un instantané limité à cette IP et valide la réponse personnelle.
 - `app/admin/routes.py` protège le routeur commun et réutilise les lecteurs de `dashboard.py` et `logs.py`. `list_models.py` et `lists.py` gèrent les listes, `domain_models.py` et `domains.py` leurs domaines. `exceptions.py`, `groups.py` et `clients.py` regroupent les modèles, les règles et les requêtes de chaque ressource.
 
-Le conteneur de développement utilise un utilisateur non privilégié et un système de fichiers en lecture seule. Le serveur ignore les en-têtes de transfert et aucune origine CORS n’est autorisée explicitement. Voir les [décisions techniques](docs/DECISIONS.md).
+Le backend de production est joignable depuis Nginx sur `web_internal` et PostgreSQL sur `db_internal`, sans port publié. Le conteneur utilise un utilisateur non privilégié, un système de fichiers en lecture seule et Uvicorn avec `--no-proxy-headers`. Aucune origine CORS n’est autorisée explicitement. Voir les [décisions techniques](docs/DECISIONS.md).
 
 ## Tests dans Docker
 

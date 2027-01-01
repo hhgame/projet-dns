@@ -1,2 +1,5 @@
 .env
-connexion\ API-FRONT.md
+nginx/certs/
+__pycache__/
+*.py[cod]
+.pytest_cache/

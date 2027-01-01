@@ -1,18 +1,10 @@
 # Vigie DNS — Compatibilité Angular et FastAPI
 
-Les 30 couples méthode et chemin de la section 2 du contrat ont été vérifiés dans les services Angular de `origin/feature/frontend` au commit `ebadb30`.
-
-Consulter la version analysée depuis la racine du dépôt, sans changer de branche.
-
-```powershell
-git show ebadb30:webapp/frontend/API-CONTRACT.md
-```
-
-La version du contrat citait le backend `4497c65`. Les 30 opérations métier sont maintenant implémentées. Avec les deux sondes hors contrat, OpenAPI compte 32 opérations sur 22 chemins. L’activité personnelle reste fermée par défaut.
+Cette matrice suit les 30 couples méthode et chemin appelés par les services Angular. Les 30 opérations métier sont implémentées côté FastAPI. Avec les deux sondes hors contrat, OpenAPI compte 32 opérations sur 22 chemins. L’activité personnelle reste fermée par défaut. Les validations d’intégration antérieures documentées ci-dessous sont des preuves historiques ciblées, pas une recette de la version actuellement déployée sur la VM.
 
 ## Lecture de la matrice
 
-- **Appel codé** indique que le service TypeScript construit la requête. La colonne Intégration indique les parcours validés depuis le portail. Voir le [mode integration](../README.md#essais-avec-angular).
+- **Appel codé** indique que le service TypeScript construit la requête. La colonne Intégration indique les parcours validés depuis le portail. Voir le [guide de déploiement et recette](../../../README.md#déploiement-et-accès-au-site).
 - **ADMIN** exige une session Bearer valide et le rôle exact `ADMIN`. **IP source** désigne un accès sans session limité à l’adresse observée par une chaîne de confiance vérifiée.
 - **Tests API** concerne les tests du backend. **Intégration** désigne les essais de bout en bout avec Angular et l’API réelle.
 - **Phase** identifie le lot de développement. Les statistiques publiques (3) et les lectures administratives internes (4A) précèdent les sessions (2). Le raccordement administratif en HTTP (4B) exige une authentification opérationnelle.

@@ -1,6 +1,6 @@
 # Guide d'integration DNS Proxy
 
-Ce guide est destine aux personnes qui developpent le backend, le frontend et Nginx. Il decrit l'architecture presente dans le depot et les limites de ce qui est deja implemente.
+Ce guide est destine aux personnes qui developpent le backend, le frontend et Nginx. Il decrit les composants du depot, leurs contrats et les fonctions qui restent à concevoir.
 
 ## 1. Vue d'ensemble
 
@@ -12,9 +12,9 @@ flowchart LR
     Unbound -->|zone locale| Zone["lab.home.arpa.zone"]
     Unbound -->|cache miss| Upstream["DNS upstream<br/>1.1.1.1 / 9.9.9.9"]
 
-    Browser["Navigateur"] --> Nginx["Nginx<br/>a developper"]
-    Nginx --> Frontend["Frontend<br/>a developper"]
-    Nginx --> Backend["Backend API<br/>a developper"]
+    Browser["Navigateur"] -->|HTTPS 443| Nginx["Nginx<br/>frontend + proxy API"]
+    Nginx -->|fichiers statiques| Frontend["Angular"]
+    Nginx -->|/api/*| Backend["FastAPI"]
     Backend -->|role dns_backend<br/>reseau db_internal| DB
 ```
 
@@ -24,8 +24,9 @@ Le proxy DNS ne propose **pas d'API HTTP**. Les clients lui envoient des requete
 
 - `dns-proxy` rejoint `dns_internal` pour joindre Unbound, et `db_internal` pour joindre PostgreSQL.
 - PostgreSQL ne rejoint que `db_internal`, qui est un reseau Docker interne. Aucun port PostgreSQL n'est publie sur la VM.
-- Le backend futur doit rejoindre `web_internal` et `db_internal`.
-- Nginx doit rejoindre `web_internal` uniquement. Il ne doit pas acceder directement a la base.
+- FastAPI rejoint `web_internal` et `db_internal`. Seul Nginx est publié sur TCP 80/443 pour le portail.
+- Nginx rejoint `web_internal` uniquement. Il ne peut pas acceder directement a PostgreSQL.
+- PostgreSQL n'a aucun port publié. Ne pas exposer FastAPI sur le port 8000.
 - Le port DNS est lie a `127.0.0.1` par defaut. Pour tester depuis le LAN, regler `DNS_BIND_ADDRESS` sur l'IP privee de la VM et limiter l'acces au port 53 avec le pare-feu. Ne pas exposer un resolver ouvert sur Internet.
 
 ## 2. Parcours d'une requete DNS
@@ -266,8 +267,9 @@ Pour tester le groupe `Mineurs`, commencer par faire une requete puis relever l'
 
 ## 8. Etat actuel et depannage
 
-- Implemente : proxy DNS UDP/TCP, choix de groupe par IP, blacklist/whitelist, exceptions, journalisation, base PostgreSQL, import de listes texte et zone locale de demonstration.
-- A developper : backend HTTP/API, authentification applicative, frontend et configuration Nginx. Il n'y a pas encore d'API HTTP du proxy.
+- Implemente : proxy DNS UDP/TCP, choix de groupe par IP, blacklist/whitelist, exceptions, journalisation, base PostgreSQL persistante, import de listes texte, zone locale de demonstration, API FastAPI, authentification administrateur, frontend Angular et reverse proxy Nginx.
+- La liste des 30 opérations métier de l'interface et leur état de test est maintenue dans [API_COMPATIBILITY.md](../webapp/backend/docs/API_COMPATIBILITY.md). Les tests automatisés ne remplacent pas une recette sur la VM.
+- Les fichiers de zone restent de la configuration d'infrastructure : leur édition depuis le portail n'est pas implémentée.
 - La base conserve les donnees dans `postgres_data`; `docker compose down` ne supprime pas le volume. Ne pas utiliser `docker compose down -v`.
 - Un ancien fichier SQLite `data/dnsfilter.db`, s'il existe, n'est pas importe automatiquement.
 

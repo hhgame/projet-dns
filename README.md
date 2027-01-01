@@ -2,74 +2,118 @@
 
 Le guide d'integration pour les equipes backend/frontend et le schema de la base sont dans [docs/dns-proxy-guide.md](docs/dns-proxy-guide.md).
 
-## Demarrage
+## Déploiement et accès au site
 
-**Installation existante** — Suivre la [mise à jour vers 002](database/README.md#mise-à-jour-vers-002) avant de relancer Compose.
+Le Compose racine démarre PostgreSQL, ses migrations, le proxy DNS, Unbound, FastAPI et Nginx qui sert le frontend Angular. Seuls DNS et le site web sont publiés ; PostgreSQL et l'API ne sont pas exposés directement sur l'hôte. Sur une base existante, suivre d'abord la [procédure de migration](database/README.md#mise-à-jour-vers-002).
 
-**Installation neuve**
+### Déploiement SSH sur la VM
 
-1. Copier `.env.example` vers `.env`.
-2. Renseigner cinq mots de passe SQL distincts pour la base, le proxy, le backend, l'importeur et la future CLI. Générer chaque valeur séparément, par exemple avec `openssl rand -hex 32`.
-3. Demarrer la stack avec `docker compose up --build -d`.
-
-Le service `db-migrate` applique les migrations SQL et cree les roles applicatifs avant le demarrage du proxy. Un etat `Exited (0)` pour ce service ponctuel est normal.
-
-## Acceder au frontend depuis Windows
-
-Le Compose principal demarre la pile DNS et PostgreSQL, mais ne demarre pas encore Angular, FastAPI en production ou Nginx. Pour tester l'interface en mode integration, le frontend tourne sur le PC Windows et un tunnel SSH securise transmet ses appels API au backend de la VM. Le backend FastAPI doit deja tourner sur la VM.
-
-### Preparer le backend sur la VM
-
-Depuis la racine du depot sur Debian, verifier que PostgreSQL est demarre et que les migrations ont reussi :
+Sur Debian, se connecter en SSH et aller à la racine du dépôt :
 
 ```bash
+ssh dev@192.168.199.128
 cd /opt/projet-dns
-docker compose ps -a
-docker compose run --rm db-migrate
 ```
 
-Le fichier `.env` doit contenir cinq mots de passe SQL renseignes et distincts. Ne pas continuer si `db-migrate` echoue. Demarrer ensuite FastAPI avec le Compose de developpement :
+Sur une nouvelle installation seulement, créer `.env` sans écraser un fichier existant :
 
 ```bash
-docker compose -f docker-compose.yml -f webapp/backend/compose.dev.yml config --quiet
-docker compose -f docker-compose.yml -f webapp/backend/compose.dev.yml up --build -d --no-deps backend
-curl -i http://127.0.0.1:8000/api/health/ready
+test -f .env || cp .env.example .env
+chmod 600 .env
 ```
 
-La sonde `ready` doit repondre `200`. Si aucun compte administrateur n'a encore ete cree, en creer un interactivement :
+Configurer ce fichier avec cinq mots de passe SQL non vides et distincts (`DB_PASSWORD`, `DB_PROXY_PASSWORD`, `DB_BACKEND_PASSWORD`, `DB_IMPORTER_PASSWORD` et `DB_ADMIN_CLI_PASSWORD`). Les valeurs d'exemple sont des placeholders, pas des secrets de déploiement. Garder `.env` privé, ne jamais le commiter. Définir `PUBLIC_HOST=192.168.199.128` pour la VM de test. Vérifier les changements locaux avant une mise à jour ; ne pas écraser de travaux non commités :
+
+```bash
+git status --short
+git pull --ff-only
+```
+
+Pour un checkout ancien créé avec `sudo`, corriger une seule fois son propriétaire avant d'utiliser Git :
+
+```bash
+sudo chown -R "$USER":"$USER" /opt/projet-dns
+chmod 600 .env
+```
+
+### Certificat local de démonstration
+
+Créer le certificat auto-signé avec un SAN correspondant à l'adresse IP utilisée par le navigateur :
+
+```bash
+mkdir -p nginx/certs
+openssl req -x509 -nodes -days 365 -newkey rsa:3072 \
+  -keyout nginx/certs/privkey.pem \
+  -out nginx/certs/fullchain.pem \
+  -subj "/CN=192.168.199.128" \
+  -addext "subjectAltName=IP:192.168.199.128"
+chmod 600 nginx/certs/privkey.pem
+```
+
+Les certificats ne sont pas versionnés. Avec ce certificat de démonstration, le navigateur affichera un avertissement : l'accès est **https://192.168.199.128** (port 443 implicite). HTTP redirige vers HTTPS. Pour la production publique, utiliser un nom DNS et un certificat d'une autorité reconnue ; un certificat auto-signé n'est pas une configuration de production.
+
+### Construire et vérifier les services
+
+```bash
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps -a
+docker compose logs --tail=80 db-migrate unbound dns-proxy backend nginx
+```
+
+`db-migrate` est un service ponctuel et doit apparaître `Exited (0)`. Les services persistants doivent être sains/en fonctionnement. Depuis la VM, contrôler HTTP API et DNS :
+
+```bash
+curl -k -i https://127.0.0.1/api/health/ready -H 'Host: 192.168.199.128'
+curl -k -i https://127.0.0.1/api/public/stats -H 'Host: 192.168.199.128'
+dig @127.0.0.1 www.lab.home.arpa A
+dig @127.0.0.1 doubleclick.net A +short
+```
+
+Attendu : readiness `200`, `www.lab.home.arpa` résout vers `192.0.2.10`, et le domaine de test bloqué renvoie `0.0.0.0`. Le healthcheck Unbound vérifie aussi la zone locale. Pour utiliser le DNS depuis le LAN, définir `DNS_BIND_ADDRESS` à l'adresse privée de la VM. Filtrer le pare-feu : 80/443 pour les utilisateurs du portail et 53 UDP/TCP uniquement pour les clients DNS. **Ne pas publier/ouvrir 5432 (PostgreSQL) ou 8000 (FastAPI).**
+
+Pour créer le premier compte administrateur :
 
 ```bash
 docker compose -f docker-compose.yml -f webapp/backend/compose.dev.yml run --rm --build --no-deps admin-cli --username operateur
 ```
 
-Choisir un nom d'utilisateur a la place de `operateur`, puis saisir le mot de passe demande par la CLI. Le backend de developpement ecoute sur `127.0.0.1:8000` de la VM ; ne pas publier ce port sur le reseau.
+La commande demande le mot de passe interactivement. Les mises à jour utilisent `git pull --ff-only`, puis `docker compose up -d --build`. Le volume PostgreSQL est conservé ; ne pas utiliser `docker compose down -v`, qui le supprimerait.
 
-### Lancer le tunnel et Angular sur Windows
+### Activité personnelle
 
-Pre-requis : Windows OpenSSH (`ssh.exe`), Node.js/npm et un acces SSH a la VM. Depuis PowerShell, a la racine du depot :
+`GET /api/me/activity` est désactivée par défaut. Nginx définit les en-têtes IP à partir de `$remote_addr`; FastAPI ne les accepte qu'en provenance du conteneur Nginx exact `172.30.0.2`, avec valeurs cohérentes. Pour activer l'activité, configurer dans `.env` une adresse IP client exacte, stable et non partagée :
 
-```powershell
-.\scripts\start-frontend.ps1
+```dotenv
+ACTIVITY_MODE=proxy
+ACTIVITY_PROXY_IPS=172.30.0.2
+ACTIVITY_DIRECT_IPS=192.168.199.50
 ```
 
-Le script utilise par defaut `dev@192.168.199.128`, ouvre un tunnel entre `127.0.0.1:18000` sur le PC et `127.0.0.1:8000` sur la VM, attend que l'API reponde `ready`, puis lance Angular avec la configuration `integration`. Il demande le mot de passe SSH si necessaire. Si `webapp/frontend/node_modules` n'existe pas, le script execute d'abord `npm ci`.
+Remplacer l'exemple par l'adresse source effective du poste autorisé puis recréer le backend. Ne pas autoriser une IP partagée par un routeur/NAT, car tous les appareils derrière celle-ci pourraient consulter le même historique. Voir [webapp/backend/README.md](webapp/backend/README.md#activité-personnelle).
 
-Ouvrir **http://localhost:4200** dans le navigateur du PC qui execute le script. Garder la fenetre PowerShell ouverte pendant le test ; `Ctrl+C` arrete Angular et ferme le tunnel cree par le script. Pour une autre adresse ou un autre compte SSH, passer les parametres :
+### Frontend de développement depuis Windows
+
+Le script de développement démarre Angular sur le PC et ouvre un tunnel SSH vers le backend de développement de la VM. Depuis PowerShell à la racine :
 
 ```powershell
 .\scripts\start-frontend.ps1 -VmHost 192.168.199.128 -SshUser dev
 ```
 
-Le script ne demarre pas Docker ni FastAPI sur la VM ; cette preparation est a faire une fois avant le test. Il ne modifie pas `proxy.integration.json` : il cree une configuration proxy temporaire adaptee au port local `18000`.
+Ouvrir **http://localhost:4200** et laisser la fenêtre PowerShell ouverte. Ce mode de développement est indépendant du portail déployé via Nginx, accessible directement à `https://192.168.199.128`.
 
-### Parcours de test et limites actuelles
+## Niveau de préparation à la production
 
-- Tester la connexion, `/stats`, `/admin/dashboard`, `/admin/logs` et la lecture/modification des listes et domaines avec l'API reelle.
-- L'aperçu d'import est disponible, mais sa confirmation cote API ne l'est pas encore.
-- `/me`, `/admin/exceptions`, `/admin/groups` et `/admin/clients` appellent des routes FastAPI encore absentes ; ces ecrans ne sont donc pas raccordes en mode integration.
-- Le mode `demo` utilise des donnees simulees et ne teste pas le backend.
+La configuration décrite ici est adaptée à une démonstration ou à un réseau de laboratoire, mais **n’est pas certifiée prête pour une production exposée à Internet**. Avant toute mise en service réelle :
 
-Voir le detail des correspondances et des routes manquantes dans [connexion API-FRONT.md](./connexion%20API-FRONT.md) et les commandes backend dans [webapp/backend/README.md](./webapp/backend/README.md).
+- Remplacer le certificat auto-signé par un certificat valide pour un nom DNS contrôlé et renouvelable automatiquement.
+- Restreindre les ports entrants au strict nécessaire avec le pare-feu ; ne pas exposer un résolveur DNS ouvert.
+- Remplacer les tags d’images mutables (`latest`, `stable-alpine`, tags de version sans digest) par des versions/digests approuvés et mettre en place une procédure de mise à jour et de retour arrière.
+- Définir des sauvegardes chiffrées hors VM de PostgreSQL, tester une restauration et documenter la conservation des journaux DNS.
+- Générer, protéger et renouveler les secrets de `.env`; ne jamais utiliser les placeholders de `.env.example`.
+- Exécuter les tests automatisés, scanner les images/dépendances et effectuer une recette de bout en bout sur la VM derrière HTTPS. Le build Angular seul ne valide pas Docker, Nginx, TLS, le pare-feu ou les réponses DNS.
+
+L’accès `/api/me/activity` reste désactivé par défaut ; son ouverture exige une IP client stable, exclusive et non partagée. Les journaux DNS contiennent des données de navigation et nécessitent une politique de confidentialité et de rétention.
 
 ## Architecture et acces reseau
 
@@ -77,7 +121,7 @@ Voir le detail des correspondances et des routes manquantes dans [connexion API-
 - Le proxy consulte PostgreSQL pour les groupes, listes et exceptions, puis journalise les requetes.
 - Les requetes autorisees sont transmises a Unbound, qui fournit le cache et le transfert DNS.
 - PostgreSQL n'a aucun port publie sur l'hote. Il est joignable seulement sur le reseau Docker interne `db_internal`.
-- Le futur backend doit rejoindre `web_internal` et `db_internal`. Nginx doit rejoindre uniquement `web_internal`, pas `db_internal`.
+- FastAPI rejoint `web_internal` et `db_internal`. Nginx rejoint uniquement `web_internal`, pas `db_internal`.
 - Par defaut, le port DNS est publie uniquement sur `127.0.0.1`. Pour les clients du LAN, definir `DNS_BIND_ADDRESS` a l'adresse privee de la VM et filtrer le port 53 avec le pare-feu. Ne pas exposer ce resolver sur Internet.
 
 Exemple de configuration pour le futur service backend :

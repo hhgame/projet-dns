@@ -33,6 +33,9 @@ def test_missing_setting(monkeypatch, name):
         ("DB_USER", "dns_proxy"),
         ("DB_PASSWORD", "  "),
         ("APP_ENV", "debug"),
+        ("ACTIVITY_MODE", "trusted"),
+        ("ACTIVITY_PROXY_IPS", "172.30.0.0/24"),
+        ("ACTIVITY_PROXY_IPS", "172.30.0.2,"),
     ],
 )
 def test_invalid_setting(monkeypatch, name, value):

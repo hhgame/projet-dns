@@ -26,20 +26,35 @@ class DatabaseSettings(BaseSettings):
 class Settings(DatabaseSettings):
     app_env: Literal["development", "production"] = "production"
     db_user: Literal["dns_backend"]
-    activity_mode: Literal["disabled", "direct"] = "disabled"
+    activity_mode: Literal["disabled", "direct", "proxy"] = "disabled"
     activity_direct_ips: Annotated[frozenset[IPv4Address | IPv6Address], NoDecode] = Field(
+        default_factory=frozenset, repr=False,
+    )
+    activity_proxy_ips: Annotated[frozenset[IPv4Address | IPv6Address], NoDecode] = Field(
         default_factory=frozenset, repr=False,
     )
 
     @field_validator("activity_direct_ips", mode="before")
     @classmethod
-    def parse_direct_ips(cls, value):
+    def parse_direct_ips(cls, value) -> frozenset[IPv4Address | IPv6Address]:
+        return cls.parse_ip_addresses(value)
+
+    @field_validator("activity_proxy_ips", mode="before")
+    @classmethod
+    def parse_proxy_ips(cls, value) -> frozenset[IPv4Address | IPv6Address]:
+        return cls.parse_ip_addresses(value)
+
+    @staticmethod
+    def parse_ip_addresses(value) -> frozenset[IPv4Address | IPv6Address]:
         if not value:
             return frozenset()
         if not isinstance(value, str) or "%" in value:
             raise ValueError("Adresses hôtes attendues")
+        addresses = [host.strip() for host in value.split(",")]
+        if any(not address for address in addresses):
+            raise ValueError("Adresses hôtes attendues")
         # Pas de plages, de noms DNS ou de valeur générique.
-        return frozenset(ip_address(host.strip()) for host in value.split(","))
+        return frozenset(ip_address(address) for address in addresses)
 
 
 def load_settings() -> Settings:

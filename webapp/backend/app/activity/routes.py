@@ -36,26 +36,34 @@ async def require_empty_request(request: Request) -> None:
 
 
 async def direct_source(request: Request) -> IPv4Address | IPv6Address:
-    # Uvicorn doit conserver --no-proxy-headers. Même une adresse inscrite
-    # n'autorise pas une requête qui signale le passage par un mandataire.
     allowed = request.app.state.activity_sources
-    peer = request.client
-    if not allowed or peer is None or not peer.port:
+    if not allowed:
         raise forbidden()
-    if any(name in {"forwarded", "x-real-ip", "via"} or name.startswith("x-forwarded-")
-           for name in request.headers):
-        raise forbidden()
-    if not isinstance(peer.host, str) or "%" in peer.host:
-        raise forbidden()
-    try:
-        source = ip_address(peer.host)
-    except ValueError:
-        raise forbidden() from None
 
+    if request.app.state.activity_mode == "proxy":
+        source = request.scope.get("trusted_activity_source")
+        if not isinstance(source, (IPv4Address, IPv6Address)):
+            raise forbidden()
+    else:
+        peer = request.client
+        if peer is None or not peer.port:
+            raise forbidden()
+        if any(name in {"forwarded", "x-real-ip", "via"} or name.startswith("x-forwarded-")
+               for name in request.headers):
+            raise forbidden()
+        if not isinstance(peer.host, str) or "%" in peer.host:
+            raise forbidden()
+        try:
+            source = ip_address(peer.host)
+        except ValueError:
+            raise forbidden() from None
+
+    if source not in allowed:
+        raise forbidden() from None
     # L'adresse mappée reste distincte en INET. Contrôler aussi l'IPv4
     # qu'elle représente pour ne pas admettre une boucle locale déguisée.
     host = source.ipv4_mapped if isinstance(source, IPv6Address) and source.ipv4_mapped else source
-    if (source not in allowed or host.is_loopback or host.is_unspecified or host.is_link_local
+    if (host.is_loopback or host.is_unspecified or host.is_link_local
             or host.is_multicast or host.is_reserved):
         raise forbidden()
     await require_empty_request(request)
@@ -64,7 +72,7 @@ async def direct_source(request: Request) -> IPv4Address | IPv6Address:
 
 @router.get(
     "/activity",
-    summary="Consulter l’activité DNS de la source directe autorisée",
+    summary="Consulter l’activité DNS de la source réseau autorisée",
     description=(
         "Accès fermé par défaut, sans session, paramètre ni corps. Groupe actuel, "
         "compteurs sur les 24 dernières heures et au plus 100 requêtes récentes en UTC. "

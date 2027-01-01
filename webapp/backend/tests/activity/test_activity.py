@@ -11,6 +11,7 @@ from psycopg_pool import PoolTimeout
 from starlette.requests import ClientDisconnect
 
 from app.activity import routes
+from app.activity.schema import PersonalActivity
 from app.main import create_app
 
 PATH = "/api/me/activity"
@@ -23,6 +24,13 @@ pytestmark = pytest.mark.usefixtures("local_config")
 def direct(monkeypatch):
     monkeypatch.setenv("ACTIVITY_MODE", "direct")
     monkeypatch.setenv("ACTIVITY_DIRECT_IPS", IP + ", 2001:db8::2")
+
+
+@pytest.fixture
+def proxied(monkeypatch):
+    monkeypatch.setenv("ACTIVITY_MODE", "proxy")
+    monkeypatch.setenv("ACTIVITY_PROXY_IPS", "172.30.0.2")
+    monkeypatch.setenv("ACTIVITY_DIRECT_IPS", IP)
 
 
 def assert_denied(response):
@@ -86,6 +94,69 @@ def client(direct):
 def test_no_forwarding_headers(client, name):
     assert_denied(client.get(PATH, headers={name: "2001:db8::2"}))
     client.app.state.pool.connection.assert_not_called()
+
+
+def test_trusted_proxy_source_is_accepted(proxied, monkeypatch):
+    expected = PersonalActivity(
+        client_ip=IP,
+        group_name="Default",
+        group_mode="blacklist",
+        total=0,
+        allowed=0,
+        blocked=0,
+        logs=[],
+    )
+    monkeypatch.setattr(routes, "read_activity", lambda connection, source: expected)
+    with TestClient(create_app(), client=("172.30.0.2", 443)) as client:
+        client.app.state.pool.connection = MagicMock()
+        response = client.get(
+            PATH,
+            headers={
+                "X-Forwarded-For": IP,
+                "X-Real-IP": IP,
+                "X-Forwarded-Proto": "https",
+            },
+        )
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["client_ip"] == IP
+
+
+def test_untrusted_peer_cannot_spoof_an_allowed_source(proxied):
+    with TestClient(create_app(), client=(IP, 1234)) as client:
+        client.app.state.pool.connection = MagicMock()
+        response = client.get(
+            PATH,
+            headers={
+                "X-Forwarded-For": IP,
+                "X-Real-IP": IP,
+                "X-Forwarded-Proto": "https",
+            },
+        )
+        assert_denied(response)
+        client.app.state.pool.connection.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"X-Forwarded-For": "192.0.2.17, 192.0.2.18", "X-Real-IP": IP, "X-Forwarded-Proto": "https"},
+        {"X-Forwarded-For": IP, "X-Real-IP": "192.0.2.18", "X-Forwarded-Proto": "https"},
+        {"X-Forwarded-For": IP, "X-Real-IP": IP, "X-Forwarded-Proto": "http"},
+        {
+            "X-Forwarded-For": IP,
+            "X-Real-IP": IP,
+            "X-Forwarded-Proto": "https",
+            "X-Forwarded-Host": "forged.example",
+        },
+        {"X-Forwarded-For": IP, "X-Real-IP": IP, "X-Forwarded-Proto": "https", "Via": "proxy"},
+    ],
+)
+def test_invalid_proxy_headers_fail_closed(proxied, headers):
+    with TestClient(create_app(), client=("172.30.0.2", 443)) as client:
+        client.app.state.pool.connection = MagicMock()
+        assert_denied(client.get(PATH, headers=headers))
+        client.app.state.pool.connection.assert_not_called()
 
 
 def test_no_query_or_body(client, caplog):
