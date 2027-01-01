@@ -54,6 +54,8 @@ Les certificats ne sont pas versionnés. Avec ce certificat de démonstration, l
 
 ### Construire et vérifier les services
 
+Après avoir récupéré une modification des adresses IP de `web_internal`, recréer les conteneurs et réseaux une fois avec `docker compose down`, puis `docker compose up -d --build`. Cette commande **sans `-v` préserve le volume PostgreSQL**. Pour les mises à jour ordinaires, le `git pull --ff-only` puis le `docker compose up -d --build` ci-dessous suffisent.
+
 ```bash
 docker compose config --quiet
 docker compose up -d --build
@@ -121,7 +123,7 @@ L’accès `/api/me/activity` reste désactivé par défaut ; son ouverture exig
 - Le proxy consulte PostgreSQL pour les groupes, listes et exceptions, puis journalise les requetes.
 - Les requetes autorisees sont transmises a Unbound, qui fournit le cache et le transfert DNS.
 - PostgreSQL n'a aucun port publie sur l'hote. Il est joignable seulement sur le reseau Docker interne `db_internal`.
-- FastAPI rejoint `web_internal` et `db_internal`. Nginx rejoint uniquement `web_internal`, pas `db_internal`.
+- FastAPI rejoint `web_internal` et `db_internal`. Nginx rejoint uniquement `web_internal`, pas `db_internal`. Son IP fixe `172.30.0.2` est réservée hors de la plage Docker dynamique `172.30.0.16/28` pour éviter que FastAPI ne reçoive cette même adresse.
 - Par defaut, le port DNS est publie uniquement sur `127.0.0.1`. Pour les clients du LAN, definir `DNS_BIND_ADDRESS` a l'adresse privee de la VM et filtrer le port 53 avec le pare-feu. Ne pas exposer ce resolver sur Internet.
 
 Exemple de configuration pour le futur service backend :
@@ -182,7 +184,7 @@ Un import remplace les domaines de la liste choisie dans une transaction. Il ref
 
 ## Zone DNS locale
 
-`unbound/zones/lab.home.arpa.zone` est une vraie zone de demonstration chargee par `unbound/unbound.conf`. `home.arpa` est reserve a l'usage local; les IP `192.0.2.x` sont reservees a la documentation et ne sont pas des adresses de production. Cette zone ne represente pas un domaine public appartenant au groupe.
+`unbound/zones/lab.home.arpa.zone` est une vraie zone de demonstration chargee par `unbound/unbound.conf`. Unbound réserve `home.arpa` avec une zone locale NXDOMAIN par défaut ; le fichier de configuration désactive cette règle uniquement pour `lab.home.arpa` afin que sa zone autoritaire réponde. `home.arpa` est reserve a l'usage local; les IP `192.0.2.x` sont reservees a la documentation et ne sont pas des adresses de production. Cette zone ne represente pas un domaine public appartenant au groupe.
 
 Les fichiers de zone DNS definissent des enregistrements (SOA, NS, A, CNAME, MX). Ils ne definissent pas les blacklists ou whitelists, qui sont stockees dans PostgreSQL.
 

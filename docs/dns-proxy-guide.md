@@ -26,6 +26,7 @@ Le proxy DNS ne propose **pas d'API HTTP**. Les clients lui envoient des requete
 - PostgreSQL ne rejoint que `db_internal`, qui est un reseau Docker interne. Aucun port PostgreSQL n'est publie sur la VM.
 - FastAPI rejoint `web_internal` et `db_internal`. Seul Nginx est publié sur TCP 80/443 pour le portail.
 - Nginx rejoint `web_internal` uniquement. Il ne peut pas acceder directement a PostgreSQL.
+- Sur `web_internal`, Nginx conserve l’adresse `172.30.0.2`; les adresses dynamiques sont allouées dans `172.30.0.16/28` afin de réserver cette IP.
 - PostgreSQL n'a aucun port publié. Ne pas exposer FastAPI sur le port 8000.
 - Le port DNS est lie a `127.0.0.1` par defaut. Pour tester depuis le LAN, regler `DNS_BIND_ADDRESS` sur l'IP privee de la VM et limiter l'acces au port 53 avec le pare-feu. Ne pas exposer un resolver ouvert sur Internet.
 
@@ -212,7 +213,7 @@ Le backend peut egalement gerer directement les tables `lists`, `domains` et `gr
 
 ## 6. Zone DNS locale
 
-`unbound/zones/lab.home.arpa.zone` est une zone de demonstration lue par l'`auth-zone` declaree dans `unbound/unbound.conf`. Elle contient des enregistrements SOA, NS, A, CNAME et MX. `home.arpa` est un espace local; les IP `192.0.2.x` sont reservees aux exemples et ne sont pas routables.
+`unbound/zones/lab.home.arpa.zone` est une zone de demonstration lue par l'`auth-zone` declaree dans `unbound/unbound.conf`. Elle contient des enregistrements SOA, NS, A, CNAME et MX. Unbound fournit par défaut une zone locale statique `home.arpa` qui peut renvoyer NXDOMAIN ; `local-zone: "lab.home.arpa." nodefault` retire ce comportement pour le sous-domaine servi afin que l'`auth-zone` puisse répondre. `home.arpa` est un espace local; les IP `192.0.2.x` sont reservees aux exemples et ne sont pas routables.
 
 La zone sert a associer des noms internes a des enregistrements DNS, comme un fichier hosts partage par le serveur DNS. Elle ne sert pas au blocage des domaines : le filtrage vient des tables PostgreSQL. Exemple : `www.lab.home.arpa` pointe vers `192.0.2.10`.
 

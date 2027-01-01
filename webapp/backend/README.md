@@ -220,7 +220,7 @@ Avant d’activer ce mode sur un réseau de test dédié, vérifier les points s
 3. Protéger le transport, le routage, les traces et les caches. Vérifier les refus pour un troisième poste, les tentatives de sélection d’adresse et les en-têtes de transfert. Valider la durée de consultation et la politique de conservation avec l’équipe.
 4. Seulement après validation, choisir `direct` ou `proxy` selon le chemin réseau et fournir à `ACTIVITY_DIRECT_IPS` les seules adresses hôtes client validées, séparées par des virgules. En mode proxy, `ACTIVITY_PROXY_IPS` doit contenir l’adresse exacte du conteneur Nginx. Redémarrer le backend après toute modification. Pour refermer, revenir à `disabled`.
 
-Sur le Compose de production, Nginx utilise `172.30.0.2` sur `web_internal`. Pour un seul poste de test, mettre dans `.env` ses valeurs exactes (remplacer l’IP d’exemple par la source observée par Nginx), puis recréer uniquement le backend :
+Sur le Compose de production, Nginx utilise `172.30.0.2` sur `web_internal`, réservée hors de la plage dynamique `172.30.0.16/28`. Pour un seul poste de test, mettre dans `.env` ses valeurs exactes (remplacer l’IP d’exemple par la source observée par Nginx), puis recréer uniquement le backend :
 
 ```dotenv
 ACTIVITY_MODE=proxy
