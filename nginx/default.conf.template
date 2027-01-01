@@ -14,6 +14,7 @@ server {
 server {
     listen 443 ssl default_server;
     server_name ${PUBLIC_HOST};
+    root /usr/share/nginx/html;
 
     ssl_certificate /etc/nginx/certs/fullchain.pem;
     ssl_certificate_key /etc/nginx/certs/privkey.pem;
