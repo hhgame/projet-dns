@@ -307,7 +307,17 @@ while ((Get-Date) -lt $Deadline) {
 }
 
 if (-not $VmIp) {
-    throw "Aucune IPv4 détectée après ${IpTimeoutSec}s. Vérifie que open-vm-tools est actif et que la carte réseau est en NAT."
+    Write-Warning "VMware Tools n'a pas fourni l'adresse. Vérifie l'IPv4 depuis la console de la VM (ip -4 -o addr show scope global)."
+    $ManualVmIp = Read-Host "Saisis l'IPv4 de la VM (Entrée pour annuler)"
+    $parsed = $null
+    if (-not [System.Net.IPAddress]::TryParse($ManualVmIp, [ref]$parsed) -or
+        $parsed.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork -or
+        [System.Net.IPAddress]::IsLoopback($parsed) -or
+        $ManualVmIp -like "169.254.*") {
+        throw "IPv4 manquante ou invalide. Vérifie l'interface réseau de la VM et relance le script."
+    }
+    $VmIp = $parsed.ToString()
+    Write-Host "  [INFO] Adresse IPv4 saisie manuellement : $VmIp" -ForegroundColor Yellow
 }
 Write-Host "  [OK] IP de la VM : $VmIp" -ForegroundColor Green
 
@@ -463,20 +473,36 @@ for secret in SECRET_KEY DB_PASSWORD DB_PROXY_PASSWORD DB_BACKEND_PASSWORD DB_IM
 done
 
 mkdir -p nginx/certs
+run_sudo chown "`$(id -u):`$(id -g)" nginx/certs
+chmod 755 nginx/certs
 if [ ! -s nginx/certs/privkey.pem ] ||
    [ ! -s nginx/certs/fullchain.pem ] ||
    ! openssl x509 -in nginx/certs/fullchain.pem -checkip "`$VM_IP" -noout >/dev/null 2>&1 ||
    ! openssl x509 -in nginx/certs/fullchain.pem -checkend 0 -noout >/dev/null 2>&1; then
     echo "[INFO] Génération du certificat auto-signé pour `$VM_IP."
     umask 077
+    CERT_TMP_DIR=""
+    cleanup_cert_tmp() {
+        if [ -n "`$CERT_TMP_DIR" ] && [ -d "`$CERT_TMP_DIR" ]; then
+            rm -f "`$CERT_TMP_DIR/privkey.pem" "`$CERT_TMP_DIR/fullchain.pem"
+            rmdir "`$CERT_TMP_DIR" 2>/dev/null || true
+        fi
+    }
+    trap cleanup_cert_tmp EXIT
+    CERT_TMP_DIR="`$(mktemp -d nginx/certs/.cert.XXXXXX)"
     openssl req -x509 -nodes -days 365 -newkey rsa:3072 \
-        -keyout nginx/certs/privkey.pem \
-        -out nginx/certs/fullchain.pem \
+        -keyout "`$CERT_TMP_DIR/privkey.pem" \
+        -out "`$CERT_TMP_DIR/fullchain.pem" \
         -subj "/CN=`$VM_IP" \
         -addext "subjectAltName=IP:`$VM_IP"
+    run_sudo install -o root -g root -m 600 "`$CERT_TMP_DIR/privkey.pem" nginx/certs/privkey.pem
+    run_sudo install -o root -g root -m 644 "`$CERT_TMP_DIR/fullchain.pem" nginx/certs/fullchain.pem
+    cleanup_cert_tmp
+    trap - EXIT
 fi
-chmod 600 nginx/certs/privkey.pem
-chmod 644 nginx/certs/fullchain.pem
+run_sudo chown root:root nginx/certs/privkey.pem nginx/certs/fullchain.pem
+run_sudo chmod 600 nginx/certs/privkey.pem
+run_sudo chmod 644 nginx/certs/fullchain.pem
 
 if [ ! -f "docker-compose.yml" ] && [ ! -f "docker-compose.yaml" ] && [ ! -f "compose.yml" ] && [ ! -f "compose.yaml" ]; then
     echo "[ERREUR] Aucun fichier docker-compose/compose trouvé dans `$APP_DIR."

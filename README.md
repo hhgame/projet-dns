@@ -61,6 +61,7 @@ openssl req -x509 -nodes -days 365 -newkey rsa:3072 \
   -subj "/CN=192.168.199.128" \
   -addext "subjectAltName=IP:192.168.199.128"
 chmod 600 nginx/certs/privkey.pem
+sudo chown root:root nginx/certs/privkey.pem nginx/certs/fullchain.pem
 ```
 
 Les certificats ne sont pas versionnés. Avec ce certificat de démonstration, le navigateur affichera un avertissement : l'accès est **https://192.168.199.128** (port 443 implicite). HTTP redirige vers HTTPS. Pour la production publique, utiliser un nom DNS et un certificat d'une autorité reconnue ; un certificat auto-signé n'est pas une configuration de production.
