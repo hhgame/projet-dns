@@ -184,7 +184,7 @@ Un import remplace les domaines de la liste choisie dans une transaction. Il ref
 
 ## Zone DNS locale
 
-`unbound/zones/lab.home.arpa.zone` est une vraie zone de demonstration chargee par `unbound/unbound.conf`. Unbound réserve `home.arpa` avec une zone locale NXDOMAIN par défaut ; le fichier de configuration désactive cette règle uniquement pour `lab.home.arpa` afin que sa zone autoritaire réponde. `home.arpa` est reserve a l'usage local; les IP `192.0.2.x` sont reservees a la documentation et ne sont pas des adresses de production. Cette zone ne represente pas un domaine public appartenant au groupe.
+`unbound/zones/lab.home.arpa.zone` est une vraie zone de demonstration chargee par `unbound/unbound.conf`. Unbound réserve `home.arpa` avec une zone locale NXDOMAIN par défaut ; `local-zone: "lab.home.arpa." transparent` laisse l'`auth-zone` autoritaire répondre pour ce sous-domaine sans désactiver la protection du parent. `home.arpa` est reserve a l'usage local; les IP `192.0.2.x` sont reservees a la documentation et ne sont pas des adresses de production. Cette zone ne represente pas un domaine public appartenant au groupe.
 
 Les fichiers de zone DNS definissent des enregistrements (SOA, NS, A, CNAME, MX). Ils ne definissent pas les blacklists ou whitelists, qui sont stockees dans PostgreSQL.
 

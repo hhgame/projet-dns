@@ -213,7 +213,7 @@ Le backend peut egalement gerer directement les tables `lists`, `domains` et `gr
 
 ## 6. Zone DNS locale
 
-`unbound/zones/lab.home.arpa.zone` est une zone de demonstration lue par l'`auth-zone` declaree dans `unbound/unbound.conf`. Elle contient des enregistrements SOA, NS, A, CNAME et MX. Unbound fournit par défaut une zone locale statique `home.arpa` qui peut renvoyer NXDOMAIN ; `local-zone: "lab.home.arpa." nodefault` retire ce comportement pour le sous-domaine servi afin que l'`auth-zone` puisse répondre. `home.arpa` est un espace local; les IP `192.0.2.x` sont reservees aux exemples et ne sont pas routables.
+`unbound/zones/lab.home.arpa.zone` est une zone de demonstration lue par l'`auth-zone` declaree dans `unbound/unbound.conf`. Elle contient des enregistrements SOA, NS, A, CNAME et MX. Unbound fournit par défaut une zone locale statique `home.arpa` qui peut renvoyer NXDOMAIN ; `local-zone: "lab.home.arpa." transparent` permet à l'`auth-zone` du sous-domaine de répondre tout en préservant le comportement du parent. `home.arpa` est un espace local; les IP `192.0.2.x` sont reservees aux exemples et ne sont pas routables.
 
 La zone sert a associer des noms internes a des enregistrements DNS, comme un fichier hosts partage par le serveur DNS. Elle ne sert pas au blocage des domaines : le filtrage vient des tables PostgreSQL. Exemple : `www.lab.home.arpa` pointe vers `192.0.2.10`.
 
