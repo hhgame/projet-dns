@@ -25,7 +25,7 @@ Le proxy DNS ne propose **pas d'API HTTP**. Les clients lui envoient des requete
 - `dns-proxy` rejoint `dns_internal` pour joindre Unbound, et `db_internal` pour joindre PostgreSQL.
 - PostgreSQL ne rejoint que `db_internal`, qui est un reseau Docker interne. Aucun port PostgreSQL n'est publie sur la VM.
 - FastAPI rejoint `web_internal` et `db_internal`. Seul Nginx est publié sur TCP 80/443 pour le portail.
-- Nginx rejoint `web_internal` uniquement. Il ne peut pas acceder directement a PostgreSQL.
+- Nginx rejoint `web_internal` pour joindre FastAPI et `web_ingress` pour publier ses ports sur l'hôte. Seul Nginx rejoint ce réseau non-interne ; il ne peut pas acceder directement a PostgreSQL.
 - Sur `web_internal`, Nginx conserve l’adresse `172.30.0.2`; les adresses dynamiques sont allouées dans `172.30.0.16/28` afin de réserver cette IP.
 - PostgreSQL n'a aucun port publié. Ne pas exposer FastAPI sur le port 8000.
 - Le port DNS est lie a `127.0.0.1` par defaut. Pour tester depuis le LAN, regler `DNS_BIND_ADDRESS` sur l'IP privee de la VM et limiter l'acces au port 53 avec le pare-feu. Ne pas exposer un resolver ouvert sur Internet.

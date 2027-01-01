@@ -157,6 +157,7 @@ services:
       backend:
         condition: service_healthy
     networks:
+      web_ingress: {}
       web_internal:
         ipv4_address: 172.30.0.2
     read_only: true
@@ -227,6 +228,8 @@ networks:
       config:
         - subnet: 172.30.0.0/24
           ip_range: 172.30.0.16/28
+  web_ingress:
+    driver: bridge
 
 volumes:
   postgres_data:

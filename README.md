@@ -123,7 +123,7 @@ L’accès `/api/me/activity` reste désactivé par défaut ; son ouverture exig
 - Le proxy consulte PostgreSQL pour les groupes, listes et exceptions, puis journalise les requetes.
 - Les requetes autorisees sont transmises a Unbound, qui fournit le cache et le transfert DNS.
 - PostgreSQL n'a aucun port publie sur l'hote. Il est joignable seulement sur le reseau Docker interne `db_internal`.
-- FastAPI rejoint `web_internal` et `db_internal`. Nginx rejoint uniquement `web_internal`, pas `db_internal`. Son IP fixe `172.30.0.2` est réservée hors de la plage Docker dynamique `172.30.0.16/28` pour éviter que FastAPI ne reçoive cette même adresse.
+- FastAPI rejoint `web_internal` et `db_internal`. Nginx rejoint `web_internal` pour joindre FastAPI et `web_ingress` pour publier le portail sur l'hôte ; il ne rejoint pas `db_internal`. Son IP fixe `172.30.0.2` sur `web_internal` est réservée hors de la plage dynamique `172.30.0.16/28` pour éviter que FastAPI ne reçoive cette même adresse. Seul Nginx est connecté au réseau non-interne `web_ingress`.
 - Par defaut, le port DNS est publie uniquement sur `127.0.0.1`. Pour les clients du LAN, definir `DNS_BIND_ADDRESS` a l'adresse privee de la VM et filtrer le port 53 avec le pare-feu. Ne pas exposer ce resolver sur Internet.
 
 Exemple de configuration pour le futur service backend :
